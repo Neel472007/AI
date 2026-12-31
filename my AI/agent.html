@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MiniAgent — a real AI agent: LLM + tools + memory + planning</title>
+<style>
+  :root{
+    --bg:#0b0e14; --card:#11151d; --border:#1e2633; --text:#dbe4f0;
+    --muted:#7d8aa0; --accent:#4da3ff; --gold:#ffd166; --green:#7ee787; --red:#ff6b6b; --violet:#b18cff;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    min-height:100vh;
+  }
+  header{max-width:1060px;margin:0 auto;padding:22px 20px 6px}
+  h1{
+    margin:0;font-size:28px;letter-spacing:1px;font-weight:800;
+    background:linear-gradient(90deg,var(--accent),var(--violet));
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .tagline{margin:6px 0 10px;color:var(--muted);font-size:13.5px}
+  .chip{
+    display:inline-block;font-size:12px;color:var(--gold);background:rgba(255,209,102,.08);
+    border:1px solid rgba(255,209,102,.35);border-radius:999px;padding:5px 12px;
+  }
+  main{
+    max-width:1060px;margin:14px auto 40px;padding:0 20px;
+    display:grid;grid-template-columns:1fr minmax(0,300px);gap:14px;align-items:start;
+  }
+  @media(max-width:920px){main{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px}
+  .card h3{margin:0 0 10px;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);font-weight:700}
+  #settings{display:grid;gap:8px;margin-bottom:12px}
+  .row{display:flex;gap:8px}
+  input,select{
+    background:#0d1119;border:1px solid var(--border);border-radius:8px;color:var(--text);
+    padding:8px 10px;font-size:13px;min-width:0;
+  }
+  input:focus{outline:none;border-color:var(--accent)}
+  #key{flex:1}
+  #model{width:150px}
+  #baseUrl{grid-column:1/-1;font-size:12px;color:var(--muted)}
+  #chat{
+    display:flex;flex-direction:column;gap:10px;height:460px;overflow-y:auto;
+    padding:4px 2px;scroll-behavior:smooth;
+  }
+  .msg{max-width:85%;padding:9px 12px;border-radius:12px;font-size:13.5px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
+  .msg.user{align-self:flex-end;background:rgba(77,163,255,.14);border:1px solid rgba(77,163,255,.35)}
+  .msg.assistant{align-self:flex-start;background:#0d1119;border:1px solid var(--border)}
+  .msg.error{align-self:stretch;background:rgba(255,107,107,.08);border:1px solid rgba(255,107,107,.4);color:var(--red)}
+  .msg.streaming::after{content:'▋';margin-left:2px;opacity:.7;animation:blink 1s steps(2) infinite}
+  @keyframes blink{50%{opacity:0}}
+  .tool-card{
+    align-self:flex-start;max-width:90%;background:#0d1119;border:1px solid var(--border);
+    border-radius:10px;padding:8px 11px;font-size:12px;font-family:ui-monospace,Menlo,Consolas,monospace;
+  }
+  .tool-card b{color:var(--violet)}
+  .tool-card .args{color:var(--muted)}
+  .tool-card .res{color:var(--green);margin-top:4px;white-space:pre-wrap;word-break:break-word}
+  .tool-card.plan{border-color:rgba(255,209,102,.4)}
+  .composer{display:flex;gap:8px;margin-top:12px}
+  #input{flex:1;font-size:14px;padding:11px 12px}
+  button{
+    background:#0d1119;color:var(--text);border:1px solid var(--border);border-radius:9px;
+    padding:9px 13px;font-size:13px;cursor:pointer;transition:border-color .15s;
+  }
+  button:hover{border-color:var(--accent)}
+  #send{border-color:rgba(77,163,255,.5);color:var(--accent);font-weight:700}
+  #send:disabled{opacity:.5;cursor:default}
+  .hint{font-size:11.5px;color:var(--muted);margin-top:8px;line-height:1.5}
+  .hint code{color:var(--gold)}
+  #memList{display:flex;flex-direction:column;gap:6px;font-size:12.5px}
+  .mem{background:#0d1119;border:1px solid var(--border);border-radius:8px;padding:7px 10px;line-height:1.4}
+  .mem b{color:var(--violet)}
+  .empty{color:var(--muted);font-size:12px;font-style:normal}
+  #todoList{display:flex;flex-direction:column;gap:5px;font-size:12.5px}
+  .todo{display:flex;gap:7px;align-items:flex-start}
+  .todo .box{color:var(--gold)}
+  .todo.done .txt{text-decoration:line-through;color:var(--muted)}
+  aside{display:flex;flex-direction:column;gap:14px}
+  .statusdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>MINIAGENT</h1>
+  <p class="tagline">The real architecture behind "AGI-ish" AI: a large language model wired into a loop with <b>tools</b>, <b>long-term memory</b>, and <b>planning</b>. Your key stays in this browser.</p>
+  <span class="chip">⚠️ Honest label: a genuine LLM agent — not AGI. No key? Demo brain uses the same tools with simple rules.</span>
+</header>
+
+<main>
+  <section class="card">
+    <h3><span id="brainStatus"><i class="statusdot" style="background:var(--gold)"></i>Demo brain — add an API key for the real LLM</span></h3>
+    <div id="settings">
+      <div class="row">
+        <input id="key" type="password" placeholder="API key (OpenAI-compatible) — stored only in this browser">
+        <input id="model" value="gpt-4o-mini" title="model name">
+      </div>
+      <input id="baseUrl" placeholder="Base URL (optional — for OpenRouter, Groq, Ollama, etc.) e.g. https://openrouter.ai/api/v1">
+    </div>
+
+    <div id="chat"></div>
+
+    <div class="composer">
+      <input id="input" placeholder="Try: remember my sister's birthday is May 3 · what's 18% of 240? · plan a study schedule for a Spanish test then remind me what you know about me">
+      <button id="send">Send ➤</button>
+      <button id="btnExport" title="Download this conversation as Markdown">⬇ Export</button>
+    </div>
+    <p class="hint">
+      Real tools it can call: <code>calculator</code> · <code>now</code> (clock) · <code>memory_write</code>/<code>memory_read</code> (persistent across reloads) ·
+      <code>plan</code> (task checklist) · <code>knowledge_search</code> (live Wikipedia). Answers <b>stream in live</b>; the trace cards are the agent thinking out loud; <b>⬇ Export</b> saves the full transcript as Markdown.
+    </p>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h3>🎯 Active plan <button id="clearTodo" style="float:right;padding:2px 8px;font-size:11px">clear</button></h3>
+      <div id="todoList"><span class="empty">The agent hasn't planned anything yet. Give it a multi-step task.</span></div>
+    </div>
+    <div class="card">
+      <h3>🗂️ Long-term memory <button id="clearMem" style="float:right;padding:2px 8px;font-size:11px">wipe</button></h3>
+      <div id="memList"><span class="empty">Empty. Tell it "remember that…" — it survives page reloads.</span></div>
+    </div>
+    <div class="card">
+      <h3>How the loop works</h3>
+      <p class="hint" style="margin:0">
+        1️⃣ Your message + memory go to the LLM<br>
+        2️⃣ It can call tools (the violet cards)<br>
+        3️⃣ Results go back to the LLM<br>
+        4️⃣ Repeat until it answers (max 6 rounds)<br><br>
+        That loop — <b>think → act → observe → repeat</b> — is the same ReAct pattern powering today's most capable agents. Scale the model up and this exact scaffold becomes frontier AI.
+      </p>
+    </div>
+  </aside>
+</main>
+
+<script>
+(() => {
+  // ================= state & persistence =================
+  const $ = id => document.getElementById(id);
+  const LS = { key: 'miniAgentKey', url: 'miniAgentUrl', model: 'miniAgentModel', mem: 'miniAgentMem' };
+  let memories = {};
+  try { memories = JSON.parse(localStorage.getItem(LS.mem) || '{}'); } catch (e) {}
+
+  const chatEl = $('chat'), inputEl = $('input'), sendBtn = $('send');
+  let history = [];   // messages for the LLM
+  let busy = false;
+
+  function saveMem(){ try { localStorage.setItem(LS.mem, JSON.stringify(memories)); } catch (e) {} }
+  function renderMem(){
+    const keys = Object.keys(memories);
+    $('memList').innerHTML = keys.length
+      ? keys.map(k => `<div class="mem"><b>${escapeHtml(k)}</b> — ${escapeHtml(memories[k])}</div>`).join('')
+      : '<span class="empty">Empty. Tell it "remember that…" — it survives page reloads.</span>';
+  }
+  function renderTodo(todos){
+    $('todoList').innerHTML = todos && todos.length
+      ? todos.map(t => `<div class="todo${t.done ? ' done' : ''}"><span class="box">${t.done ? '☑' : '☐'}</span><span class="txt">${escapeHtml(t.text)}</span></div>`).join('')
+      : '<span class="empty">The agent hasn\'t planned anything yet.</span>';
+  }
+  function escapeHtml(s){
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  // restore saved credentials
+  try {
+    $('key').value = localStorage.getItem(LS.key) || '';
+    $('baseUrl').value = localStorage.getItem(LS.url) || '';
+    $('model').value = localStorage.getItem(LS.model) || 'gpt-4o-mini';
+  } catch (e) {}
+  function updateBrainStatus(){
+    const on = !!$('key').value.trim();
+    $('brainStatus').innerHTML = on
+      ? '<i class="statusdot" style="background:var(--green)"></i>Real LLM connected — full agent mode'
+      : '<i class="statusdot" style="background:var(--gold)"></i>Demo brain — add an API key for the real LLM';
+  }
+  ['key','baseUrl','model'].forEach(id => $(id).addEventListener('input', () => {
+    try {
+      localStorage.setItem(LS.key, $('key').value.trim());
+      localStorage.setItem(LS.url, $('baseUrl').value.trim());
+      localStorage.setItem(LS.model, $('model').value.trim());
+    } catch (e) {}
+    updateBrainStatus();
+  }));
+  updateBrainStatus();
+
+  // ================= UI helpers =================
+  function addMsg(kind, text){
+    const d = document.createElement('div');
+    d.className = 'msg ' + kind;
+    d.textContent = text;
+    chatEl.appendChild(d);
+    chatEl.scrollTop = chatEl.scrollHeight;
+    return d;
+  }
+  function addToolCard(name, args, result, isPlan){
+    const d = document.createElement('div');
+    d.className = 'tool-card' + (isPlan ? ' plan' : '');
+    d.innerHTML = `<b>🛠 ${escapeHtml(name)}</b> <span class="args">${escapeHtml(args)}</span><div class="res">${escapeHtml(result)}</div>`;
+    chatEl.appendChild(d);
+    chatEl.scrollTop = chatEl.scrollHeight;
+  }
+  function setBusy(b){
+    busy = b;
+    sendBtn.disabled = b;
+    sendBtn.textContent = b ? 'Thinking…' : 'Send ➤';
+  }
+
+  // ================= THE TOOLS (real, working) =================
+  const tools = {
+    calculator({ expression }){
+      if (!/^[0-9+\-*/(). %eEpi,sqrt]*$/.test(expression) || /[a-z]{4,}/i.test(expression.replace(/sqrt|pi/g, '')))
+        return { error: 'expression rejected' };
+      try {
+        const val = Function('"use strict";const {sqrt,pi}=Math;return (' + expression + ')')();
+        return { expression, result: (typeof val === 'number' && isFinite(val)) ? +val.toFixed(10) : 'not a finite number' };
+      } catch (e) { return { error: 'could not evaluate' }; }
+    },
+    now(){
+      const d = new Date();
+      return { datetime: d.toString(), date: d.toLocaleDateString(), time: d.toLocaleTimeString() };
+    },
+    memory_write({ key: k, value }){
+      k = String(k).toLowerCase().slice(0, 60);
+      memories[k] = String(value).slice(0, 300);
+      saveMem(); renderMem();
+      return { stored: k, value: memories[k], total: Object.keys(memories).length };
+    },
+    memory_read({ key: k }){
+      if (k && k !== '*'){
+        const v = memories[String(k).toLowerCase()];
+        return v !== undefined ? { key: k, value: v } : { key: k, found: false };
+      }
+      return { all: memories, count: Object.keys(memories).length };
+    },
+    plan({ items }){
+      const list = (items || []).map(s => ({ text: String(s).slice(0, 120), done: false }));
+      renderTodo(list);
+      return { planned: list.length, items: list.map(t => t.text) };
+    },
+    async knowledge_search({ query }){
+      try {
+        const r = await fetch('https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=' +
+          encodeURIComponent(query) + '&format=json&origin=*&srlimit=3');
+        const j = await r.json();
+        return { results: (j.query?.search || []).map(s => ({ title: s.title, snippet: s.snippet.replace(/<[^>]+>/g, '') })) };
+      } catch (e) { return { error: 'search unavailable offline' }; }
+    }
+  };
+
+  const TOOL_SPECS = [
+    { type: 'function', function: { name: 'calculator', description: 'Evaluate a math expression, e.g. "18% of 240" as (18/100)*240', parameters: { type: 'object', properties: { expression: { type: 'string' } }, required: ['expression'] } } },
+    { type: 'function', function: { name: 'now', description: 'Get the current date and time', parameters: { type: 'object', properties: {} } } },
+    { type: 'function', function: { name: 'memory_write', description: 'Persist a durable fact about the user across sessions', parameters: { type: 'object', properties: { key: { type: 'string' }, value: { type: 'string' } }, required: ['key', 'value'] } } },
+    { type: 'function', function: { name: 'memory_read', description: 'Read one memory by key, or all memories with key "*"', parameters: { type: 'object', properties: { key: { type: 'string' } } } } },
+    { type: 'function', function: { name: 'plan', description: 'Display a step-by-step plan (checklist) for a multi-step task', parameters: { type: 'object', properties: { items: { type: 'array', items: { type: 'string' } } }, required: ['items'] } } },
+    { type: 'function', function: { name: 'knowledge_search', description: 'Search Wikipedia for factual knowledge', parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } } }
+  ];
+
+  const SYSTEM_PROMPT = `You are MiniAgent, a helpful AI agent running in the user's browser.
+You have real tools: calculator, now, memory_write/memory_read (long-term memory that persists), plan (show a checklist for multi-step tasks), knowledge_search (Wikipedia).
+Rules:
+- For multi-step tasks, FIRST call plan with the steps, then execute them with tools.
+- When the user shares durable personal facts (birthdays, names, preferences), store them with memory_write.
+- Before answering questions about the user, check memory_read.
+- Use calculator for any arithmetic. Use knowledge_search for factual questions about the world.
+- After using tools, give a concise natural answer.`;
+
+  // ================= the agent loop (real LLM, streaming) =================
+  let streamBubble = null;
+  function onDelta(txt){
+    if (!streamBubble){
+      streamBubble = addMsg('assistant', txt);
+      streamBubble.classList.add('streaming');
+    } else streamBubble.textContent = txt;
+    chatEl.scrollTop = chatEl.scrollHeight;
+  }
+  function finishStream(txt){
+    if (!streamBubble) streamBubble = addMsg('assistant', txt);
+    else streamBubble.textContent = txt;
+    streamBubble.classList.remove('streaming');
+    chatEl.scrollTop = chatEl.scrollHeight;
+    streamBubble = null;
+  }
+
+  // one streamed chat request → { content, tool_calls } (works with SSE and plain JSON)
+  async function streamChat(base, key, model){
+    const res = await fetch(base + '/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+      body: JSON.stringify({
+        model,
+        stream: true,
+        messages: [{ role: 'system', content: SYSTEM_PROMPT + '\nKnown memory: ' + JSON.stringify(memories) }, ...history],
+        tools: TOOL_SPECS
+      })
+    });
+    if (!res.ok){
+      const t = await res.text();
+      throw new Error('API error ' + res.status + ': ' + t.slice(0, 200));
+    }
+    const ct = (res.headers.get('content-type') || '');
+    if (!ct.includes('event-stream') || !res.body){
+      const data = await res.json();          // provider ignored stream — fall back
+      return data.choices?.[0]?.message || { content: '' };
+    }
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '', content = '';
+    const toolAcc = [];
+    while (true){
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const lines = buf.split('\n');
+      buf = lines.pop();
+      for (const line of lines){
+        const l = line.trim();
+        if (!l.startsWith('data:')) continue;
+        const payload = l.slice(5).trim();
+        if (payload === '[DONE]') continue;
+        let j;
+        try { j = JSON.parse(payload); } catch (e) { continue; }
+        if (j.error) throw new Error('API stream error: ' + (j.error.message || JSON.stringify(j.error)).slice(0, 200));
+        const d = j.choices?.[0]?.delta || {};
+        if (d.content){ content += d.content; onDelta(content); }
+        if (d.tool_calls) for (const tc of d.tool_calls){
+          const i = tc.index ?? 0;
+          toolAcc[i] ??= { id: 'call_' + i, type: 'function', function: { name: '', arguments: '' } };
+          if (tc.id) toolAcc[i].id = tc.id;
+          if (tc.function?.name) toolAcc[i].function.name += tc.function.name;
+          if (tc.function?.arguments) toolAcc[i].function.arguments += tc.function.arguments;
+        }
+      }
+    }
+    return toolAcc.length ? { content, tool_calls: toolAcc } : { content };
+  }
+
+  async function llmTurn(userText){
+    history.push({ role: 'user', content: userText });
+    const base = ($('baseUrl').value.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '');
+    const key = $('key').value.trim();
+    const model = $('model').value.trim() || 'gpt-4o-mini';
+
+    for (let round = 0; round < 6; round++){
+      const msg = await streamChat(base, key, model);
+      if (!msg || (msg.content === undefined && !msg.tool_calls)) throw new Error('Empty response from API');
+
+      if (msg.tool_calls && msg.tool_calls.length){
+        history.push({ role: 'assistant', content: msg.content || '', tool_calls: msg.tool_calls });
+        if (streamBubble){ finishStream(msg.content || ''); }
+        for (const tc of msg.tool_calls){
+          const fn = tc.function?.name;
+          let args = {};
+          try { args = JSON.parse(tc.function?.arguments || '{}'); } catch (e) {}
+          let out;
+          try {
+            out = tools[fn] ? await tools[fn](args) : { error: 'unknown tool' };
+          } catch (e) { out = { error: String(e.message || e) }; }
+          const pretty = JSON.stringify(args).slice(0, 120);
+          const resStr = JSON.stringify(out).slice(0, 300);
+          addToolCard(fn, pretty, resStr, fn === 'plan');
+          history.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify(out) });
+        }
+        continue;   // feed results back for the next round
+      }
+      const answer = msg.content || '(empty response)';
+      history.push({ role: 'assistant', content: answer });
+      finishStream(answer);
+      return answer;
+    }
+    finishStream('I hit my tool-round limit before finishing — try a smaller task.');
+    return 'I hit my tool-round limit before finishing — try a smaller task.';
+  }
+
+  // ================= demo brain (no key): same tools, simple rules =================
+  async function demoTurn(text){
+    const t = text.toLowerCase();
+    await sleep(350);
+    if (m = t.match(/remember (?:that )?(.+)/)){
+      const parts = m[1].split(/\s+and\s+(?=(?:my|the|i)\b)/i);
+      let stored = 0;
+      for (const part of parts){
+        const cm = part.trim().match(/^(?:my\s+)?(.{2,30}?)\s+(?:is|are|=)\s+(.+)/i);
+        if (!cm) continue;
+        const k = cm[1].replace(/^my\s+/i, '').trim(), v = cm[2].trim();
+        addToolCard('memory_write', JSON.stringify({ key: k, value: v }), JSON.stringify({ stored: k }), false);
+        tools.memory_write({ key: k, value: v });
+        stored++;
+      }
+      if (stored) return `Stored ${stored} fact${stored > 1 ? 's' : ''} in long-term memory — it survives page reloads. Ask me what I know anytime.`;
+    }
+    await sleep(200);
+    if (/(what|which).*(my|me)|who (am|i)|recall|do you know about me/.test(t)){
+      const out = tools.memory_read({ key: '*' });
+      addToolCard('memory_read', '{"key":"*"}', JSON.stringify(out).slice(0, 200), false);
+      const ks = Object.keys(memories);
+      return ks.length
+        ? 'Here\'s what I remember about you:\n' + ks.map(k => `• ${k}: ${memories[k]}`).join('\n')
+        : 'My memory is empty so far — tell me "remember that my name is …" and it persists even after reload.';
+    }
+    if (/time|date|day is it|today/.test(t)){
+      const out = tools.now();
+      addToolCard('now', '{}', JSON.stringify({ time: out.time, date: out.date }), false);
+      return `It's ${out.time} on ${out.date}.`;
+    }
+    const norm = ' ' + t.replace(/divided by|over/g, '/').replace(/times|multiplied by/g, '*')
+      .replace(/\bplus\b/g, '+').replace(/\bminus\b/g, '-') + ' ';
+    const pct = t.match(/([\d.]+)\s*%\s*of\s*([\d.]+)/);
+    if (/\d/.test(t) && (/[+\-*/]/.test(norm) || pct)){
+      let expr = pct ? `(${pct[1]}/100)*${pct[2]}` : (norm.match(/[()0-9+\-*/.\s]{3,}/)?.[0].trim() || '');
+      if (expr){
+        const out = tools.calculator({ expression: expr });
+        addToolCard('calculator', JSON.stringify({ expression: expr }), JSON.stringify(out), false);
+        if (out.result !== undefined) return `${text.trim()} = ${out.result}`;
+      }
+    }
+    if (/plan|schedule|steps|how do i|help me (organize|study|prepare)/.test(t)){
+      const topic = text.replace(/.*(?:plan|schedule|help me)/i, '').replace(/^( a| an| my| the)/, '').trim() || 'the task';
+      const items = [`Clarify the goal: ${topic}`, 'Break it into daily chunks', 'Do the first chunk today', 'Review progress and adjust'];
+      addToolCard('plan', JSON.stringify({ items }), JSON.stringify({ planned: 4 }), true);
+      tools.plan({ items });
+      return `Here's my plan for "${topic}" — see the checklist on the right. Connect an API key and I'll actually reason through each step with tools.`;
+    }
+    if (/who|what|when|where|why|how/.test(t) && !/you/.test(t)){
+      const out = await tools.knowledge_search({ query: text.replace(/^(who|what|when|where|why|how)\s*(is|are|was|were|does|do)?\s*/i, '').slice(0, 80) });
+      addToolCard('knowledge_search', JSON.stringify({ query: text.slice(0, 60) }), JSON.stringify(out).slice(0, 220), false);
+      const top = out.results?.[0];
+      return top ? `From Wikipedia — "${top.title}": ${top.snippet}…\n\n(Connect an API key and a real LLM will reason over this and answer properly.)`
+                 : 'Search found nothing — try different words, or connect an API key for the full brain.';
+    }
+    return 'Demo brain here — I can: remember facts ("remember that my name is Ada"), do math ("what is 18% of 240"), tell time, make plans ("plan my week"), and search Wikipedia ("who is Ada Lovelace"). Add an API key above and I become a real LLM agent with full reasoning.';
+  }
+
+  // ================= send handling =================
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  async function typeOut(text){
+    const el = addMsg('assistant', '');
+    el.classList.add('streaming');
+    for (const chunk of text.split(/(?<=\s)/)){
+      el.textContent += chunk;
+      chatEl.scrollTop = chatEl.scrollHeight;
+      await sleep(13);
+    }
+    el.textContent = text;
+    el.classList.remove('streaming');
+  }
+
+  // ================= export chat as Markdown =================
+  function exportChat(){
+    if (!chatEl.children.length) return false;
+    const model = $('model').value.trim() || 'gpt-4o-mini';
+    const mode = $('key').value.trim() ? 'LLM (' + model + ')' : 'demo brain';
+    let md = `# MiniAgent chat export\n\n- **Exported:** ${new Date().toLocaleString()}\n- **Mode:** ${mode}\n- **Long-term memories at export:** ${Object.keys(memories).length}\n\n---\n\n`;
+    for (const el of chatEl.children){
+      if (el.classList.contains('user')) md += `**🧑 You:**\n\n${el.textContent}\n\n`;
+      else if (el.classList.contains('assistant')) md += `**🤖 MiniAgent:**\n\n${el.textContent}\n\n`;
+      else if (el.classList.contains('error')) md += `> ⚠️ ${el.textContent}\n\n`;
+      else if (el.classList.contains('tool-card')){
+        const name = el.querySelector('b')?.textContent || 'tool';
+        const args = el.querySelector('.args')?.textContent || '';
+        const res = el.querySelector('.res')?.textContent || '';
+        md += `> ${name} \`${args}\`\n> ↳ \`${res}\`\n\n`;
+      }
+    }
+    md += `\n---\n\n*Generated by MiniAgent — LLM + tools + memory + planning.*\n`;
+    const blob = new Blob([md], { type: 'text/markdown' });
+    const a = document.createElement('a');
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-');
+    a.href = URL.createObjectURL(blob);
+    a.download = `miniagent-chat-${stamp}.md`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    return true;
+  }
+  $('btnExport').onclick = () => {
+    const ok = exportChat();
+    const b = $('btnExport');
+    b.textContent = ok ? '✓ Saved' : 'Nothing yet';
+    setTimeout(() => b.textContent = '⬇ Export', 1400);
+  };
+
+  async function send(){
+    const text = inputEl.value.trim();
+    if (!text || busy) return;
+    inputEl.value = '';
+    addMsg('user', text);
+    setBusy(true);
+    try {
+      if ($('key').value.trim()) await llmTurn(text);
+      else await typeOut(await demoTurn(text));
+    } catch (e){
+      if (streamBubble){ streamBubble.remove(); streamBubble = null; }
+      addMsg('error', '⚠️ ' + (e.message || e) + '\n\nCheck the API key / base URL. Your key never leaves this browser except to your chosen API.');
+    }
+    setBusy(false);
+    inputEl.focus();
+  }
+  sendBtn.onclick = send;
+  inputEl.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); send(); } });
+  $('clearMem').onclick = () => { memories = {}; saveMem(); renderMem(); };
+  $('clearTodo').onclick = () => renderTodo([]);
+
+  // ================= boot =================
+  renderMem();
+  renderTodo([]);
+  addMsg('assistant',
+    '👋 I\'m MiniAgent — the real agent architecture: LLM + tools + long-term memory + planning.\n\n' +
+    'Without a key I run a small rule-based demo brain using the same tools. Add any OpenAI-compatible key above (OpenAI, OpenRouter, Groq, even a local Ollama) and I become genuinely intelligent.\n\n' +
+    'Try: "remember my name is Ada" → reload the page → "what do you know about me?"');
+})();
+</script>
+</body>
+</html>

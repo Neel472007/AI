@@ -1,0 +1,835 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EscapePlan — draw your floor plan, get a life-saving evacuation plan</title>
+<style>
+  :root{
+    --bg:#0b0e14; --card:#11151d; --border:#1e2633; --text:#dbe4f0;
+    --muted:#7d8aa0; --accent:#4da3ff; --gold:#ffd166; --green:#7ee787; --red:#ff6b6b;
+    --orange:#ffa94d;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    min-height:100vh;
+  }
+  header{max-width:1120px;margin:0 auto;padding:24px 20px 6px}
+  h1{
+    margin:0;font-size:30px;letter-spacing:1px;font-weight:800;
+    background:linear-gradient(90deg,var(--accent),var(--green));
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .tagline{margin:6px 0 10px;color:var(--muted);font-size:14px}
+  .chip{
+    display:inline-block;font-size:12px;color:var(--green);background:rgba(126,231,135,.08);
+    border:1px solid rgba(126,231,135,.35);border-radius:999px;padding:5px 12px;
+  }
+  main{
+    max-width:1120px;margin:16px auto 40px;padding:0 20px;
+    display:grid;grid-template-columns:minmax(0,620px) 1fr;gap:16px;align-items:start;
+  }
+  @media(max-width:980px){main{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px}
+  .card h3{margin:0 0 10px;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);font-weight:700}
+  #board{width:100%;display:block;border-radius:10px;cursor:crosshair;touch-action:none}
+  .toolbar{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .tool{
+    background:#0d1119;color:var(--text);border:1px solid var(--border);border-radius:9px;
+    padding:7px 11px;font-size:13px;cursor:pointer;transition:border-color .15s;
+  }
+  .tool:hover{border-color:var(--accent)}
+  .tool.active{border-color:var(--accent);color:var(--accent);background:rgba(77,163,255,.08)}
+  .tool.warn.active{border-color:var(--orange);color:var(--orange);background:rgba(255,169,77,.08)}
+  .actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .primary{border-color:rgba(255,169,77,.5);color:var(--orange)}
+  .primary:hover{border-color:var(--orange);box-shadow:0 0 12px rgba(255,169,77,.2)}
+  .howto{
+    margin:10px 0 0;font-size:12.5px;color:var(--muted);background:#0d1119;
+    border:1px solid var(--border);border-radius:9px;padding:9px 11px;line-height:1.6;
+  }
+  .howto b{color:var(--text)}
+  #onboard{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-top:10px;
+    font-size:13px;background:rgba(77,163,255,.07);border:1px solid rgba(77,163,255,.3);
+    border-radius:9px;padding:9px 12px}
+  #onboard button{background:none;border:none;color:var(--muted);cursor:pointer;font-size:15px}
+  .stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px}
+  .stat{background:#0d1119;border:1px solid var(--border);border-radius:10px;padding:8px 11px}
+  .stat b{display:block;font-size:18px;font-variant-numeric:tabular-nums}
+  .stat i{font-style:normal;font-size:10.5px;color:var(--muted)}
+  #issues{display:flex;flex-direction:column;gap:6px}
+  .issue{display:flex;gap:9px;align-items:flex-start;background:#0d1119;border:1px solid var(--border);
+    border-radius:9px;padding:8px 11px;font-size:12.5px;line-height:1.5}
+  .issue.crit{border-color:rgba(255,107,107,.5)}
+  .issue.warn{border-color:rgba(255,209,102,.4)}
+  .issue.ok{border-color:rgba(126,231,135,.35)}
+  .issue .ic{flex:none;font-size:14px}
+  .assembly{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:12.5px;color:var(--muted)}
+  .assembly input{
+    flex:1;background:#0d1119;border:1px solid var(--border);border-radius:8px;color:var(--text);
+    padding:7px 10px;font-size:13px;
+  }
+  aside{display:flex;flex-direction:column;gap:14px}
+  .banner{
+    position:absolute;inset:0;display:none;align-items:center;justify-content:center;
+    background:rgba(11,14,20,.82);border-radius:10px;text-align:center;padding:20px;
+  }
+  .banner.show{display:flex}
+  .banner .box{max-width:420px}
+  .banner h2{margin:0 0 8px;font-size:20px}
+  .banner p{margin:0 0 12px;color:var(--muted);font-size:13.5px;line-height:1.6}
+  #simbar{display:none;gap:8px;align-items:center;margin-top:8px;font-size:12.5px;color:var(--muted)}
+  #simbar.show{display:flex}
+  #simbar b{color:var(--orange);font-variant-numeric:tabular-nums}
+  .legend2{display:flex;gap:12px;margin-top:8px;font-size:11.5px;color:var(--muted);flex-wrap:wrap}
+  .legend2 span{display:inline-flex;align-items:center;gap:5px}
+  .sw{width:10px;height:10px;border-radius:3px;display:inline-block}
+  .print-only{display:none}
+  @media print{
+    .print-only{display:block;color:#000;font-size:11px;margin-top:6px;word-break:break-all}
+    body{background:#fff;color:#000}
+    header .chip,.no-print,aside{display:none!important}
+    main{display:block;max-width:100%}
+    .card{border-color:#ccc;background:#fff}
+    h1{color:#000;-webkit-text-fill-color:#000}
+    .tagline{color:#444}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>ESCAPEPLAN</h1>
+  <p class="tagline">Draw your home or office. Get escape routes, backup routes, chokepoint warnings — and watch a fire drill re-route people in real time. <b>Built with the same pathfinding brain as Tiny AGI — now solving a real problem.</b></p>
+  <span class="chip">✅ Runs 100% in your browser — nothing is uploaded. Not a substitute for a professional fire-safety assessment.</span>
+  <div id="printShare" class="print-only"></div>
+</header>
+
+<main>
+  <section class="card no-print" style="display:flex;flex-direction:column;gap:0">
+    <h3 style="position:relative"><span>Floor plan</span>
+      <div class="banner" id="banner" style="position:absolute;z-index:5">
+        <div class="box">
+          <h2 id="bannerTitle"></h2>
+          <p id="bannerText"></p>
+          <button class="tool primary" id="bannerBtn">⏹ Back to editing</button>
+        </div>
+      </div>
+    </h3>
+    <canvas id="board" width="600" height="360"></canvas>
+    <div class="toolbar" id="tools">
+      <button class="tool active" data-tool="wall">🧱 Wall</button>
+      <button class="tool" data-tool="exit">🚪 Exit / door</button>
+      <button class="tool" data-tool="person">🧍 Person</button>
+      <button class="tool warn" data-tool="fire">🔥 Fire start</button>
+      <button class="tool" data-tool="erase">🧽 Erase</button>
+    </div>
+    <div class="actions">
+      <button class="tool primary" id="btnSim">▶ Run fire drill</button>
+      <button class="tool" data-preset="home">🏠 Sample: home</button>
+      <button class="tool" data-preset="office">🏢 Sample: office</button>
+      <button class="tool" data-preset="class">🏫 Sample: classroom</button>
+      <button class="tool" id="btnClear">🗑 Clear all</button>
+      <button class="tool" id="btnSave">💾 Save</button>
+      <button class="tool" id="btnLoad">📂 Load</button>
+      <button class="tool" id="btnShare">🔗 Share link</button>
+      <button class="tool" id="btnExport">⬇ Export</button>
+      <button class="tool" id="btnImport">⬆ Import</button>
+      <button class="tool" id="btnPrint">🖨 Print plan</button>
+      <input type="file" id="fileInput" accept=".json" style="display:none">
+    </div>
+    <div id="simbar"><span>🔥 drill in progress —</span><b id="simTime">0s</b><span id="simWho"></span></div>
+    <p class="howto">
+      <b>Draw:</b> click &amp; drag to paint walls · right-click erases · place 🚪 exits on walls or outer edge,
+      drop 🧍 people and 🔥 fire starts. <b>The plan re-analyzes instantly as you draw.</b>
+    </p>
+    <div id="onboard">
+      <span>👋 New here? 1️⃣ Draw walls · 2️⃣ Add 🚪 exits · 3️⃣ Add 🧍 people · 4️⃣ Run the fire drill.</span>
+      <button id="onboardX" title="dismiss">✕</button>
+    </div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h3>Safety stats</h3>
+      <div class="stats">
+        <div class="stat"><b id="stPeople">0</b><i>people</i></div>
+        <div class="stat"><b id="stExits">0</b><i>exits</i></div>
+        <div class="stat"><b id="stReach">—</b><i>can reach an exit</i></div>
+        <div class="stat"><b id="stAvg">—</b><i>avg escape distance</i></div>
+        <div class="stat"><b id="stMax">—</b><i>longest escape</i></div>
+        <div class="stat"><b id="stChoke">0</b><i>chokepoints</i></div>
+      </div>
+      <div class="assembly">📍 Assembly point:
+        <input id="assembly" placeholder="e.g. front lawn, big oak tree" maxlength="60">
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Safety report</h3>
+      <div id="issues"></div>
+    </div>
+
+    <div class="card">
+      <h3>Reading the map</h3>
+      <div class="legend2" style="flex-direction:column;gap:7px">
+        <span><i class="sw" style="background:#2c3648"></i> wall</span>
+        <span><i class="sw" style="background:#7ee787"></i> exit / door</span>
+        <span><i class="sw" style="background:#4da3ff;border-radius:50%"></i> person · colored line = their primary escape route</span>
+        <span><i class="sw" style="background:#b18cff;border-radius:50%"></i> dashed line = backup route</span>
+        <span><i class="sw" style="background:rgba(255,169,77,.85)"></i> ⚠️ chokepoint — many routes funnel through one cell</span>
+        <span><i class="sw" style="background:rgba(160,170,190,.65)"></i> 💨 smoke (drill) — slows movement, kills before flames arrive</span>
+        <span><i class="sw" style="background:#ff6b6b;border-radius:50%"></i> 🚨 this person cannot reach any exit</span>
+        <span>🔥 = fire start point (used by the drill)</span>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<script>
+(() => {
+  // ================= core constants & state =================
+  const COLS = 30, ROWS = 18, CELL = 20;
+  const FLOOR = 0, WALL = 1, EXIT = 2;
+  const NAMES = ['Sam','Ada','Kim','Leo','Max','Ivy','Zoe','Ben','Mia','Ray','Tia','Gus'];
+  const COLORS = ['#4da3ff','#b18cff','#7ee787','#ffd166','#ff8fab','#63e6be','#ffa94d','#74c0fc','#e599f7','#a9e34b','#f783ac','#66d9e8'];
+  const MAX_PEOPLE = 12;
+  const SMOKE_COST = 3, SMOKE_DEATH_TICKS = 9, EXIT_FLOW_TICKS = 2;
+
+  let grid = new Uint8Array(COLS * ROWS);          // FLOOR / WALL / EXIT
+  let people = [];                                  // {x, y, name, color}
+  let fireSeeds = new Set();                        // "x,y"
+  let tool = 'wall';
+  let analysis = null;                              // result of analyze()
+  let mode = 'edit';                                // 'edit' | 'sim'
+  let sim = null;
+
+  const board = document.getElementById('board');
+  const ctx = board.getContext('2d');
+  const $ = id => document.getElementById(id);
+
+  const idx = (x, y) => y * COLS + x;
+  const inB = (x, y) => x >= 0 && x < COLS && y >= 0 && y < ROWS;
+  const DIRS = [[0,-1],[0,1],[-1,0],[1,0]];
+
+  function passable(x, y, blocked){
+    if (!inB(x, y)) return false;
+    const v = grid[idx(x, y)];
+    if (v === WALL) return false;
+    if (blocked && blocked.has(x + ',' + y)) return false;
+    return true;
+  }
+
+  // ================= multi-source weighted field (smoke costs more) =================
+  function multiBFS(blocked, activeFires, smoke){
+    const dist = new Int16Array(COLS * ROWS).fill(-1);
+    const buckets = [];
+    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++){
+      if (grid[idx(x,y)] === EXIT && !(activeFires && activeFires.has(x+','+y))){
+        dist[idx(x,y)] = 0; (buckets[0] ||= []).push(idx(x,y));
+      }
+    }
+    for (let d = 0; d < buckets.length; d++){
+      const bucket = buckets[d];
+      if (!bucket) continue;
+      for (const s of bucket){
+        if (dist[s] !== d) continue;
+        const x = s % COLS, y = (s / COLS) | 0;
+        for (const [dx, dy] of DIRS){
+          const nx = x + dx, ny = y + dy, k = nx + ',' + ny;
+          if (!passable(nx, ny, blocked)) continue;
+          if (activeFires && activeFires.has(k)) continue;
+          if (dist[idx(nx,ny)] !== -1) continue;
+          const cost = smoke && smoke.has(k) ? SMOKE_COST : 1;
+          dist[idx(nx,ny)] = d + cost;
+          (buckets[d + cost] ||= []).push(idx(nx,ny));
+        }
+      }
+    }
+    return dist;
+  }
+
+  // greedy descent along a distance field
+  function routeFrom(sx, sy, dist, avoid){
+    if (dist[idx(sx, sy)] === -1) return null;
+    const path = [[sx, sy]];
+    let x = sx, y = sy;
+    const guardMax = COLS * ROWS;
+    for (let g = 0; g < guardMax; g++){
+      if (dist[idx(x, y)] === 0) return path;
+      let best = -1, bx = -1, by = -1;
+      for (const [dx, dy] of DIRS){
+        const nx = x + dx, ny = y + dy;
+        if (!inB(nx, ny) || dist[idx(nx, ny)] === -1) continue;
+        if (avoid && avoid.has(nx + ',' + ny) && dist[idx(nx, ny)] !== 0) continue;
+        const d = dist[idx(nx, ny)];
+        if (d < dist[idx(x, y)] && (best === -1 || d < best)){ best = d; bx = nx; by = ny; }
+      }
+      if (bx === -1) return null;
+      x = bx; y = by;
+      path.push([x, y]);
+    }
+    return null;
+  }
+
+  // ================= the analysis engine =================
+  function analyze(){
+    const issues = [];
+    const exits = [];
+    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++)
+      if (grid[idx(x,y)] === EXIT) exits.push([x, y]);
+
+    const dist = multiBFS();
+    const usage = new Map();                         // primary-route cell usage
+    const routes = new Map();                        // personIdx -> path
+    const backups = new Map();
+    let reach = 0, sumLen = 0, maxLen = 0;
+    const unreachable = [];
+
+    people.forEach((p, i) => {
+      const d0 = dist[idx(p.x, p.y)];
+      if (d0 === -1){ unreachable.push(p); return; }
+      reach++; sumLen += d0; maxLen = Math.max(maxLen, d0);
+      const path = routeFrom(p.x, p.y, dist);
+      routes.set(i, path || []);
+      if (path) for (let k = 1; k < path.length; k++){
+        const c = path[k].join(',');
+        usage.set(c, (usage.get(c) || 0) + 1);
+      }
+    });
+
+    // backup route: same person, primary route cells blocked
+    people.forEach((p, i) => {
+      if (!routes.has(i) || !routes.get(i).length) return;
+      const avoid = new Set(routes.get(i).slice(1, -1).map(c => c.join(',')));
+      const d2 = multiBFS(avoid);
+      if (d2[idx(p.x, p.y)] === -1){
+        issues.push({ sev: 'warn', icon: '⚠️', text: `${p.name} has a route but no backup — if the primary path is blocked, they're trapped. Add a second door or window exit.` });
+      } else {
+        backups.set(i, routeFrom(p.x, p.y, d2, avoid) || []);
+      }
+    });
+
+    // chokepoints: cells many people share, with no alternative around them
+    let chokeCritical = 0, chokeShared = 0;
+    for (const [c, n] of usage){
+      if (n < 2) continue;
+      const [cx, cy] = c.split(',').map(Number);
+      const dT = multiBFS(new Set([c]));
+      const stranded = people.some(p => dT[idx(p.x, p.y)] === -1 && dist[idx(p.x, p.y)] !== -1);
+      if (stranded){ chokeCritical++; issues.push({ sev: 'crit', icon: '🚨', text: `Single point of failure at (${cx},${cy}): if that cell is blocked, someone loses their only way out. Widen this route.` }); }
+      else chokeShared++;
+    }
+    if (chokeShared) issues.push({ sev: 'warn', icon: '⚠️', text: `${chokeShared} shared corridor cell${chokeShared > 1 ? 's' : ''} used by multiple escape routes — expect a traffic jam there during a real evacuation.` });
+
+    // exit capacity: how many people funnel through each single exit cell
+    const exitLoad = new Map();
+    for (const [, path] of routes){
+      if (!path || path.length < 2) continue;
+      const last = path[path.length - 1].join(',');
+      exitLoad.set(last, (exitLoad.get(last) || 0) + 1);
+    }
+    for (const [c, n] of exitLoad){
+      if (n >= 4){
+        const [x, y] = c.split(',').map(Number);
+        issues.push({ sev: 'warn', icon: '🚪', text: `${n} people depend on the single exit cell at (${x},${y}) — it passes one person every two ticks in the drill. Widen it or add another exit.` });
+      }
+    }
+
+    for (const p of unreachable)
+      issues.push({ sev: 'crit', icon: '🚨', text: `${p.name} CANNOT reach any exit — walled in. Add a door or remove a wall.` });
+
+    if (!exits.length) issues.push({ sev: 'crit', icon: '🚪', text: 'No exits placed. Click 🚪 Exit on a wall or the outer edge.' });
+    if (!people.length) issues.push({ sev: 'warn', icon: '🧍', text: 'No people placed — click 🧍 to add who sleeps or works here.' });
+    if (exits.length === 1 && people.length)
+      issues.push({ sev: 'warn', icon: '⚠️', text: 'Only one exit for the whole building. Fire safety guidance: every occupied room needs two ways out.' });
+    if (!issues.length) issues.push({ sev: 'ok', icon: '✅', text: 'No structural problems found. Every person has a primary AND backup route. Run the fire drill to stress-test it.' });
+
+    analysis = { exits, routes, backups, usage, unreachable, choke: { critical: chokeCritical, shared: chokeShared } };
+
+    // stats
+    $('stPeople').textContent = people.length;
+    $('stExits').textContent = exits.length;
+    $('stReach').textContent = people.length ? Math.round(100 * reach / people.length) + '%' : '—';
+    $('stAvg').textContent = reach ? (sumLen / reach).toFixed(1) : '—';
+    $('stMax').textContent = reach ? maxLen : '—';
+    $('stChoke').textContent = chokeCritical + chokeShared;
+
+    const box = $('issues');
+    box.innerHTML = '';
+    const order = { crit: 0, warn: 1, ok: 2 };
+    issues.sort((a, b) => order[a.sev] - order[b.sev]);
+    for (const it of issues){
+      const d = document.createElement('div');
+      d.className = 'issue ' + it.sev;
+      d.innerHTML = `<span class="ic">${it.icon}</span><span>${it.text}</span>`;
+      box.appendChild(d);
+    }
+    requestDraw();
+  }
+
+  // ================= presets & persistence =================
+  function border(){
+    for (let x = 0; x < COLS; x++){ grid[idx(x,0)] = WALL; grid[idx(x,ROWS-1)] = WALL; }
+    for (let y = 0; y < ROWS; y++){ grid[idx(0,y)] = WALL; grid[idx(COLS-1,y)] = WALL; }
+  }
+  function rect(x0, y0, w, h, v){
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++)
+      if (inB(x, y)) grid[idx(x, y)] = v;
+  }
+  function addPerson(x, y){
+    if (people.length >= MAX_PEOPLE) return;
+    people.push({ x, y, name: NAMES[people.length % NAMES.length], color: COLORS[people.length % COLORS.length] });
+  }
+  function presetHome(){
+    grid.fill(FLOOR); border();
+    // bedroom top-left
+    rect(9, 1, 1, 6, WALL); rect(1, 6, 8, 1, WALL);
+    grid[idx(4,6)] = FLOOR;                       // bedroom door
+    // bathroom top-right
+    rect(20, 1, 1, 5, WALL); rect(20, 5, 9, 1, WALL);
+    grid[idx(24,5)] = FLOOR;
+    // living/kitchen divider
+    rect(14, 8, 1, 8, WALL);
+    grid[idx(14,12)] = FLOOR; grid[idx(14,13)] = FLOOR;
+    // exits: front door (bottom) + back door (bottom right)
+    grid[idx(4,ROWS-1)] = EXIT; grid[idx(25,ROWS-1)] = EXIT;
+    // window exit in bedroom (top edge)
+    grid[idx(3,0)] = EXIT;
+    addPerson(3, 3); addPerson(6, 3); addPerson(24, 3);   // bedrooms
+    addPerson(7, 11); addPerson(11, 10); addPerson(19, 13); // living
+    addPerson(21, 15);                                     // kitchen
+    fireSeeds = new Set(['27,15']);                        // stove
+  }
+  function presetOffice(){
+    grid.fill(FLOOR); border();
+    for (let row = 0; row < 2; row++){
+      const y0 = 4 + row * 7;
+      for (let c = 0; c < 5; c++){
+        const x0 = 3 + c * 5;
+        rect(x0, y0, 2, 1, WALL);                    // desk rows
+      }
+    }
+    rect(14, 1, 1, 3, WALL); rect(14, 14, 1, 3, WALL); // lobby stubs
+    grid[idx(1,9)] = EXIT; grid[idx(COLS-2,9)] = EXIT;  // side fire exits
+    grid[idx(15,0)] = EXIT;                              // main entrance
+    for (let c = 0; c < 6; c++) addPerson(4 + c * 4, (c % 2 ? 5 : 12));
+    addPerson(16, 9); addPerson(22, 9);
+    fireSeeds = new Set(['28,2']);
+  }
+  function presetClass(){
+    grid.fill(FLOOR); border();
+    for (const y of [5, 8, 11, 14]){
+      for (let x = 4; x <= 25; x++){
+        if (x === 10 || x === 17) continue;          // gaps between desks
+        grid[idx(x, y)] = WALL;
+      }
+    }
+    grid[idx(15,ROWS-1)] = EXIT;                     // main door
+    grid[idx(2,0)] = EXIT; grid[idx(9,0)] = EXIT; grid[idx(24,0)] = EXIT; // windows
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++)
+      addPerson(5 + c * 3 + (r % 2), 3 + r * 3 + (r > 1 ? 1 : 0));
+    fireSeeds = new Set(['28,16']);
+  }
+
+  const PRESETS = { home: presetHome, office: presetOffice, class: presetClass };
+  const LS_PLAN = 'escapePlanV1', LS_ONB = 'escapePlanOnb';
+  function savePlan(slot){
+    try {
+      localStorage.setItem(slot || LS_PLAN, JSON.stringify({
+        v: 1, grid: Array.from(grid), people, seeds: [...fireSeeds], assembly: $('assembly').value
+      }));
+      return true;
+    } catch (e) { return false; }
+  }
+  function loadPlan(slot){
+    try {
+      const d = JSON.parse(localStorage.getItem(slot || LS_PLAN));
+      if (!d || d.v !== 1 || !Array.isArray(d.grid) || d.grid.length !== COLS * ROWS) return false;
+      grid = Uint8Array.from(d.grid);
+      people = (d.people || []).slice(0, MAX_PEOPLE).map((p, i) => ({
+        x: p.x, y: p.y, name: p.name || NAMES[i % NAMES.length], color: p.color || COLORS[i % COLORS.length]
+      }));
+      fireSeeds = new Set(d.seeds || []);
+      $('assembly').value = d.assembly || '';
+      return true;
+    } catch (e) { return false; }
+  }
+
+  // ================= drawing =================
+  function rr(x, y, w, h, r){
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h);
+    ctx.fill();
+  }
+  function requestDraw(){ if (mode === 'edit') draw(); }
+  function draw(){
+    ctx.fillStyle = '#0d1119';
+    ctx.fillRect(0, 0, board.width, board.height);
+    // floor grid dots
+    ctx.fillStyle = 'rgba(30,38,51,.55)';
+    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++){
+      if (grid[idx(x,y)] === FLOOR) ctx.fillRect(x*CELL + CELL/2 - 1, y*CELL + CELL/2 - 1, 2, 2);
+    }
+    // walls & exits
+    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++){
+      const v = grid[idx(x,y)];
+      if (v === WALL){ ctx.fillStyle = '#2c3648'; rr(x*CELL+1, y*CELL+1, CELL-2, CELL-2, 4); }
+      else if (v === EXIT){
+        ctx.fillStyle = '#7ee787'; rr(x*CELL+1, y*CELL+1, CELL-2, CELL-2, 4);
+        ctx.strokeStyle = 'rgba(11,14,20,.65)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(x*CELL+CELL/2, y*CELL+CELL/2, 4, 0, Math.PI*2); ctx.stroke();
+        ctx.lineWidth = 1;
+      }
+    }
+    // 💨 smoke overlay during drills
+    if (mode === 'sim' && sim){
+      ctx.fillStyle = 'rgba(160,170,190,.42)';
+      for (const s of sim.smoke){
+        const [x, y] = s.split(',').map(Number);
+        ctx.fillRect(x*CELL + 1, y*CELL + 1, CELL - 2, CELL - 2);
+      }
+    }
+    if (mode === 'edit' && analysis){
+      // backup routes (dashed violet) under primary
+      for (const [i, path] of analysis.backups){
+        if (!path || path.length < 2) continue;
+        ctx.save();
+        ctx.strokeStyle = '#b18cff'; ctx.globalAlpha = 0.55; ctx.setLineDash([3, 3]); ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(path[0][0]*CELL + CELL/2, path[0][1]*CELL + CELL/2);
+        for (const [px, py] of path) ctx.lineTo(px*CELL + CELL/2, py*CELL + CELL/2);
+        ctx.stroke(); ctx.restore();
+      }
+      // primary routes
+      for (const [i, path] of analysis.routes){
+        const p = people[i];
+        if (!p || !path || path.length < 2) continue;
+        ctx.strokeStyle = p.color; ctx.globalAlpha = 0.8; ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(path[0][0]*CELL + CELL/2, path[0][1]*CELL + CELL/2);
+        for (const [px, py] of path) ctx.lineTo(px*CELL + CELL/2, py*CELL + CELL/2);
+        ctx.stroke();
+        ctx.globalAlpha = 1; ctx.lineWidth = 1;
+      }
+      // chokepoints (pulsing)
+      const t = performance.now();
+      for (const [c, n] of analysis.usage){
+        if (n < 2) continue;
+        const [x, y] = c.split(',').map(Number);
+        const a = 0.35 + 0.3 * Math.sin(t/300);
+        ctx.fillStyle = `rgba(255,169,77,${Math.max(0.15, a)})`;
+        rr(x*CELL+2, y*CELL+2, CELL-4, CELL-4, 4);
+      }
+    }
+    // fire seeds
+    ctx.font = '13px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const s of fireSeeds){
+      const [x, y] = s.split(',').map(Number);
+      ctx.fillText('🔥', x*CELL + CELL/2, y*CELL + CELL/2);
+    }
+    // people
+    const list = mode === 'sim' ? sim.people : people.map(p => ({ ...p, state: 'idle' }));
+    for (const p of list){
+      if (p.state === 'dead') continue;
+      const cx = p.x*CELL + CELL/2, cy = p.y*CELL + CELL/2;
+      ctx.save();
+      ctx.shadowColor = p.color; ctx.shadowBlur = mode === 'sim' ? 10 : 6;
+      ctx.fillStyle = p.state === 'escaped' ? 'rgba(126,231,135,.35)' : p.color;
+      ctx.beginPath(); ctx.arc(cx, cy, 6.5, 0, Math.PI*2); ctx.fill();
+      ctx.restore();
+      if (p.state !== 'escaped'){
+        ctx.fillStyle = '#0b0e14'; ctx.font = 'bold 8px sans-serif';
+        ctx.fillText(p.name[0], cx, cy + 0.5);
+      }
+    }
+    for (const p of list){
+      if (p.state !== 'dead') continue;
+      ctx.fillStyle = '#ff6b6b'; ctx.font = '11px serif';
+      ctx.fillText('✖', p.x*CELL + CELL/2, p.y*CELL + CELL/2);
+    }
+  }
+
+  // ================= fire drill simulation =================
+  function startSim(){
+    if (!people.length || ![...fireSeeds].length){
+      logBanner('Need people & fire', 'Place at least one 🧍 person and one 🔥 fire start point first.');
+      return;
+    }
+    mode = 'sim';
+    sim = {
+      t: 0,
+      fires: new Set([...fireSeeds]),
+      smoke: new Set(),
+      exitLast: new Map(), exitUse: new Map(),
+      people: people.map(p => ({ ...p, state: 'active', smokeTicks: 0, waits: 0 })),
+      escaped: 0, dead: 0,
+      timer: setInterval(tickSim, 130)
+    };
+    $('btnSim').style.display = 'none';
+    $('simbar').classList.add('show');
+    draw();
+  }
+  function occupiedSet(exceptIdx){
+    const s = new Set();
+    sim.people.forEach((p, i) => { if (i !== exceptIdx && p.state === 'active') s.add(p.x + ',' + p.y); });
+    return s;
+  }
+  function tickSim(){
+    sim.t++;
+    // 🔥 fire + 💨 smoke: smoke leads, flames follow through the smoke
+    if (sim.t > 3){
+      const newSmoke = new Set(), newFire = new Set();
+      for (const f of sim.fires){
+        const [fx, fy] = f.split(',').map(Number);
+        for (const [dx, dy] of DIRS){
+          const nx = fx + dx, ny = fy + dy, k = nx + ',' + ny;
+          if (!inB(nx, ny)) continue;
+          const v = grid[idx(nx, ny)];
+          if (v === WALL || sim.fires.has(k)) continue;
+          if (sim.smoke.has(k)){ if (Math.random() < 0.38) newFire.add(k); }
+          else if (Math.random() < (v === EXIT ? 0.12 : 0.5)) newSmoke.add(k);
+        }
+      }
+      for (const s of sim.smoke){
+        const [sx, sy] = s.split(',').map(Number);
+        for (const [dx, dy] of DIRS){
+          const nx = sx + dx, ny = sy + dy, k = nx + ',' + ny;
+          if (!inB(nx, ny) || grid[idx(nx, ny)] === WALL) continue;
+          if (!sim.fires.has(k) && !sim.smoke.has(k) && Math.random() < 0.12) newSmoke.add(k);
+        }
+      }
+      for (const s of newSmoke) sim.smoke.add(s);
+      for (const f of newFire) sim.fires.add(f);
+    }
+    const dist = multiBFS(null, sim.fires, sim.smoke);
+    // people move: smoke-detouring, queue-aware agents
+    sim.people.forEach((p, i) => {
+      if (p.state !== 'active') return;
+      const here = p.x + ',' + p.y;
+      if (sim.fires.has(here)){ p.state = 'dead'; p.cause = 'fire'; sim.dead++; return; }
+      p.smokeTicks = sim.smoke.has(here) ? p.smokeTicks + 1 : Math.max(0, p.smokeTicks - 2);
+      if (p.smokeTicks > SMOKE_DEATH_TICKS){ p.state = 'dead'; p.cause = 'smoke'; sim.dead++; return; }
+      if (dist[idx(p.x, p.y)] === 0){ p.state = 'escaped'; sim.escaped++; sim.exitUse.set(here, (sim.exitUse.get(here) || 0) + 1); return; }
+      const occ = occupiedSet(i);
+      let best = Infinity, bx = -1, by = -1;
+      for (const [dx, dy] of DIRS){
+        const nx = p.x + dx, ny = p.y + dy, k = nx + ',' + ny;
+        if (!passable(nx, ny, null) || sim.fires.has(k) || occ.has(k)) continue;
+        const d = dist[idx(nx, ny)];
+        if (d === -1) continue;
+        const eff = d + (sim.smoke.has(k) ? 0.5 : 0);
+        if (eff < best){ best = eff; bx = nx; by = ny; }
+      }
+      const dHere = dist[idx(p.x, p.y)] + (sim.smoke.has(here) ? 0.5 : 0);
+      if (bx !== -1 && best < dHere){
+        if (grid[idx(bx, by)] === EXIT){
+          const last = sim.exitLast.get(bx + ',' + by) ?? -99;
+          if (sim.t - last < EXIT_FLOW_TICKS){ p.waits++; }   // 🚪 door jammed this tick
+          else { p.x = bx; p.y = by; sim.exitLast.set(bx + ',' + by, sim.t); }
+        } else { p.x = bx; p.y = by; }
+      }
+      const now = p.x + ',' + p.y;
+      if (sim.fires.has(now)){ p.state = 'dead'; p.cause = 'fire'; sim.dead++; return; }
+      if (dist[idx(p.x, p.y)] === 0){ p.state = 'escaped'; sim.escaped++; sim.exitUse.set(now, (sim.exitUse.get(now) || 0) + 1); }
+    });
+    $('simTime').textContent = (sim.t * 2) + 's';
+    $('simWho').textContent = `escaped ${sim.escaped} · inside ${sim.people.filter(p => p.state === 'active').length} · hurt ${sim.dead} · smoke cells ${sim.smoke.size} · door waits ${sim.people.reduce((a, p) => a + (p.waits || 0), 0)}`;
+    draw();
+    const active = sim.people.filter(p => p.state === 'active').length;
+    if ((active === 0 && sim.t > 3) || sim.t > 240) endSim();
+  }
+  function endSim(){
+    clearInterval(sim.timer);
+    const total = sim.people.length;
+    const active = sim.people.filter(p => p.state === 'active').length;
+    let title, text, kind;
+    const fireDead = sim.people.filter(p => p.state === 'dead' && p.cause === 'fire').length;
+    const smokeDead = sim.dead - fireDead;
+    const exitSummary = [...sim.exitUse.entries()].map(([k, n]) => `${n}× via (${k.replace(',', ',')})`).join(' · ') || 'no one escaped';
+    const worstQueue = Math.max(0, ...sim.people.map(p => p.waits || 0));
+    if (sim.dead === 0 && active === 0){
+      title = `✅ Everyone escaped in ${sim.t * 2}s`;
+      text = `All ${total} people got out. Exits used: ${exitSummary}. Longest door queue: ${worstQueue} ticks. Now try more fire starts or blocked exits to stress-test further.`;
+      kind = 'ok';
+    } else {
+      const trapped = sim.people.filter(p => p.state !== 'escaped').map(p => p.name);
+      title = `🚨 ${sim.dead} hurt, ${active} trapped`;
+      text = `Lost: ${trapped.join(', ')}. Cause: ${fireDead} by flames, ${smokeDead} by smoke. Exits used: ${exitSummary}. Worst door queue: ${worstQueue} ticks. ` +
+        (smokeDead > fireDead
+          ? 'Smoke did the killing — that means routes are too long or too few; shorter routes and more exits save lives.'
+          : 'Add more exits (windows count!), widen chokepoints, or move the fire start to test worse scenarios.');
+      kind = 'crit';
+    }
+    logBanner(title, text, kind);
+    saveResult(title, kind);
+  }
+  function saveResult(title, kind){
+    try {
+      const log = JSON.parse(localStorage.getItem('escapePlanResults') || '[]');
+      log.unshift({ when: new Date().toLocaleString(), title, kind, people: people.length });
+      localStorage.setItem('escapePlanResults', JSON.stringify(log.slice(0, 20)));
+    } catch (e) {}
+  }
+  function logBanner(title, text, kind){
+    $('bannerTitle').textContent = title;
+    $('bannerTitle').style.color = kind === 'crit' ? 'var(--red)' : 'var(--green)';
+    $('bannerText').textContent = text;
+    $('banner').classList.add('show');
+  }
+  $('bannerBtn').onclick = () => {
+    $('banner').classList.remove('show');
+    if (mode === 'sim'){ clearInterval(sim.timer); sim = null; mode = 'edit'; $('btnSim').style.display = ''; $('simbar').classList.remove('show'); analyze(); }
+  };
+
+  // ================= editing interactions =================
+  function canvasCell(e){
+    const r = board.getBoundingClientRect();
+    return [Math.floor((e.clientX - r.left) / r.width * COLS), Math.floor((e.clientY - r.top) / r.height * ROWS)];
+  }
+  function applyTool(x, y, erase){
+    if (!inB(x, y) || mode !== 'edit') return;
+    const k = x + ',' + y;
+    const t = erase ? 'erase' : tool;
+    const personAt = people.findIndex(p => p.x === x && p.y === y);
+    if (t === 'wall'){
+      if (personAt !== -1 || fireSeeds.has(k)) return;
+      grid[idx(x, y)] = WALL;
+    } else if (t === 'exit'){
+      if (personAt !== -1) return;
+      fireSeeds.delete(k);
+      grid[idx(x, y)] = EXIT;
+    } else if (t === 'person'){
+      if (personAt !== -1){ people.splice(personAt, 1); }
+      else {
+        if (fireSeeds.has(k)) fireSeeds.delete(k);
+        grid[idx(x, y)] = FLOOR;
+        addPerson(x, y);
+      }
+    } else if (t === 'fire'){
+      if (personAt !== -1 || grid[idx(x,y)] === WALL) return;
+      fireSeeds.has(k) ? fireSeeds.delete(k) : fireSeeds.add(k);
+    } else if (t === 'erase'){
+      if (personAt !== -1){ people.splice(personAt, 1); }
+      else if (fireSeeds.has(k)){ fireSeeds.delete(k); }
+      else grid[idx(x, y)] = FLOOR;
+    }
+    analyze(); savePlan();
+  }
+  let painting = false;
+  board.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    painting = true;
+    const [x, y] = canvasCell(e);
+    applyTool(x, y, e.button === 2);
+  });
+  board.addEventListener('pointermove', e => {
+    if (!painting) return;
+    const [x, y] = canvasCell(e);
+    applyTool(x, y, e.buttons & 2);
+  });
+  window.addEventListener('pointerup', () => painting = false);
+  board.addEventListener('contextmenu', e => e.preventDefault());
+
+  document.querySelectorAll('#tools .tool').forEach(b => {
+    b.onclick = () => {
+      document.querySelectorAll('#tools .tool').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      tool = b.dataset.tool;
+    };
+  });
+
+  $('btnSim').onclick = startSim;
+  $('btnClear').onclick = () => { grid.fill(FLOOR); people = []; fireSeeds.clear(); analyze(); savePlan(); };
+  $('btnSave').onclick = () => savePlan() && flash('💾 Plan saved in this browser');
+  $('btnLoad').onclick = () => { loadPlan() ? (analyze(), flash('📂 Plan loaded')) : flash('⚠️ No saved plan found'); };
+  // ================= shareable link: the plan lives inside the URL =================
+  function planObject(){
+    return { v: 1, grid: Array.from(grid), people, seeds: [...fireSeeds], assembly: $('assembly').value };
+  }
+  function encodePlan(){
+    return btoa(unescape(encodeURIComponent(JSON.stringify(planObject()))))
+      .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function decodePlan(str){
+    try {
+      let b = str.replace(/-/g, '+').replace(/_/g, '/');
+      b += '='.repeat((4 - b.length % 4) % 4);
+      const d = JSON.parse(decodeURIComponent(escape(atob(b))));
+      if (!d || d.v !== 1 || !Array.isArray(d.grid) || d.grid.length !== COLS * ROWS) return false;
+      grid = Uint8Array.from(d.grid);
+      people = (d.people || []).slice(0, MAX_PEOPLE).map((p, i) => ({
+        x: p.x, y: p.y, name: p.name || NAMES[i % NAMES.length], color: p.color || COLORS[i % COLORS.length]
+      }));
+      fireSeeds = new Set(d.seeds || []);
+      $('assembly').value = d.assembly || '';
+      return true;
+    } catch (e) { return false; }
+  }
+  $('btnShare').onclick = () => {
+    const url = location.origin + location.pathname + '#p=' + encodePlan();
+    $('printShare').textContent = 'Plan link: ' + url + ' — open on any phone to view & edit this plan.';
+    const done = () => flash('🔗 Link copied — send it to family; opening it shows your exact plan');
+    if (navigator.clipboard && navigator.clipboard.writeText)
+      navigator.clipboard.writeText(url).then(done, () => { location.hash = 'p=' + encodePlan(); done(); });
+    else { location.hash = 'p=' + encodePlan(); done(); }
+  };
+
+  $('btnExport').onclick = () => {
+    const blob = new Blob([JSON.stringify({ v: 1, grid: Array.from(grid), people, seeds: [...fireSeeds], assembly: $('assembly').value })], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'escape-plan.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+  $('btnImport').onclick = () => $('fileInput').click();
+  $('fileInput').onchange = e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const rd = new FileReader();
+    rd.onload = () => {
+      try {
+        const d = JSON.parse(rd.result);
+        localStorage.setItem(LS_PLAN, rd.result);
+        loadPlan() ? (analyze(), flash('⬆ Plan imported')) : flash('⚠️ Invalid plan file');
+      } catch (err) { flash('⚠️ Could not read that file'); }
+    };
+    rd.readAsText(f);
+    e.target.value = '';
+  };
+  $('btnPrint').onclick = () => window.print();
+  document.querySelectorAll('[data-preset]').forEach(b => {
+    b.onclick = () => { PRESETS[b.dataset.preset](); people.forEach((p, i) => {}); analyze(); savePlan(); };
+  });
+  $('assembly').addEventListener('input', () => savePlan());
+  $('onboardX').onclick = () => { $('onboard').style.display = 'none'; try { localStorage.setItem(LS_ONB, '1'); } catch (e) {} };
+
+  let flashTimer = null;
+  function flash(msg){
+    const el = $('onboard');
+    clearTimeout(flashTimer);
+    el.innerHTML = `<span>${msg}</span>`;
+    el.style.display = 'flex';
+    flashTimer = setTimeout(() => { analyze(); }, 1600);
+  }
+
+  window.addEventListener('beforeunload', () => { if (mode === 'edit') savePlan(); });
+
+  // ================= boot =================
+  try { if (localStorage.getItem(LS_ONB)) $('onboard').style.display = 'none'; } catch (e) {}
+  const sharedMatch = location.hash.match(/#p=(.+)/);
+  if (sharedMatch && decodePlan(sharedMatch[1])){
+    flash('🔗 Shared plan loaded — edit it, then Share link again to pass it on');
+    savePlan();
+  } else if (!loadPlan()){
+    presetHome();
+    savePlan();
+  }
+  analyze();
+})();
+</script>
+</body>
+</html>

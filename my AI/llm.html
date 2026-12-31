@@ -1,0 +1,752 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BabyLM — train a real GPT-style language model in your browser</title>
+<style>
+  :root{
+    --bg:#0b0e14; --card:#11151d; --border:#1e2633; --text:#dbe4f0;
+    --muted:#7d8aa0; --accent:#4da3ff; --gold:#ffd166; --green:#7ee787; --red:#ff6b6b; --violet:#b18cff;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    min-height:100vh;
+  }
+  header{max-width:1080px;margin:0 auto;padding:22px 20px 6px}
+  h1{
+    margin:0;font-size:28px;letter-spacing:1px;font-weight:800;
+    background:linear-gradient(90deg,var(--violet),var(--accent));
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .tagline{margin:6px 0 10px;color:var(--muted);font-size:13.5px}
+  .chip{
+    display:inline-block;font-size:12px;color:var(--gold);background:rgba(255,209,102,.08);
+    border:1px solid rgba(255,209,102,.35);border-radius:999px;padding:5px 12px;
+  }
+  main{
+    max-width:1080px;margin:14px auto 40px;padding:0 20px;
+    display:grid;grid-template-columns:1fr minmax(0,320px);gap:14px;align-items:start;
+  }
+  @media(max-width:920px){main{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px}
+  .card h3{margin:0 0 10px;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);font-weight:700}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  select,input,textarea{
+    background:#0d1119;border:1px solid var(--border);border-radius:8px;color:var(--text);
+    padding:8px 10px;font-size:13px;min-width:0;
+  }
+  textarea{width:100%;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;resize:vertical}
+  button{
+    background:#0d1119;color:var(--text);border:1px solid var(--border);border-radius:9px;
+    padding:9px 13px;font-size:13px;cursor:pointer;transition:border-color .15s;
+  }
+  button:hover{border-color:var(--accent)}
+  #btnTrain{border-color:rgba(126,231,135,.5);color:var(--green);font-weight:700}
+  #loss{width:100%;display:block}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .stat{background:#0d1119;border:1px solid var(--border);border-radius:10px;padding:8px 11px}
+  .stat b{display:block;font-size:17px;font-variant-numeric:tabular-nums}
+  .stat i{font-style:normal;font-size:10.5px;color:var(--muted)}
+  #diary{
+    font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.55;
+    max-height:300px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;
+    background:#0d1119;border:1px solid var(--border);border-radius:10px;padding:10px;
+  }
+  #diary .step{color:var(--gold)}
+  #genOut{
+    font-family:Georgia,serif;font-size:14.5px;line-height:1.6;min-height:70px;
+    background:#0d1119;border:1px solid var(--border);border-radius:10px;padding:10px;
+    white-space:pre-wrap;word-break:break-word;
+  }
+  .attn{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;line-height:1.9;word-break:break-all}
+  .attn span{border-radius:3px;padding:1px 1px}
+  #tempVal{color:var(--text);min-width:34px;text-align:right;font-variant-numeric:tabular-nums}
+  input[type=range]{flex:1;accent-color:var(--accent)}
+  .vs{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:4px}
+  .vs td,.vs th{border-bottom:1px solid var(--border);padding:7px 6px;text-align:left}
+  .vs th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:1px}
+  .vs .hl td{color:var(--gold)}
+  aside{display:flex;flex-direction:column;gap:14px}
+  .hint{font-size:11.5px;color:var(--muted);margin:8px 0 0;line-height:1.5}
+  .navlink{color:var(--accent);text-decoration:none;font-size:12.5px}
+  .navlink:hover{text-decoration:underline}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>BABYLM</h1>
+  <p class="tagline">A <b>real GPT-style language model</b> — token embeddings, causal self-attention, trained by Adam gradient descent on next-character prediction — small enough to train live in this tab. Watch an LLM be born. <a class="navlink" href="agent.html">→ then give it a giant cousin in MiniAgent</a></p>
+  <span class="chip">⚠️ Honest label: ~41K params vs trillions. Same math as GPT, one millionth the scale — a microscope on how LLMs actually work.</span>
+</header>
+
+<main>
+  <section style="display:flex;flex-direction:column;gap:14px">
+    <div class="card">
+      <h3>Training</h3>
+      <div class="row">
+        <select id="corpus" style="flex:1">
+          <option value="shakespeare">📚 Tiny Shakespeare — FULL 1.1 MB, real (downloaded)</option>
+          <option value="wikipedia">🌍 Wikipedia articles — live fetch on your topics (real)</option>
+          <option value="sonnet">📜 Offline sample: 2 sonnets (fallback)</option>
+          <option value="fables">🦊 Offline sample: Aesop's fables (fallback)</option>
+          <option value="custom">✍️ Your own text (paste below)</option>
+        </select>
+        <select id="modelSize" title="Bigger = smarter but slower">
+          <option value="s">🧠 Small · 41K</option>
+          <option value="m">🧠 Medium · 96K</option>
+        </select>
+        <button id="btnApply">⬇ Load data</button>
+      </div>
+      <input id="wikiTopics" style="display:none;margin-top:8px;width:100%" value="Albert Einstein, Cleopatra, Photosynthesis, Jazz, Mount Everest, Solar System, Football, Internet, Human brain, Octopus, Roman Empire, Volcano, Chess" title="Comma-separated Wikipedia topics">
+      <textarea id="corpusText" rows="4" style="display:none;margin-top:8px" placeholder="Paste 500+ characters of any text — recipes, song lyrics, code, your own writing…"></textarea>
+      <div class="row" style="margin-top:10px">
+        <button id="btnTrain">▶ Train the model</button>
+        <button id="btnReset">🧠 Fresh random brain</button>
+        <span class="hint" style="margin:0" id="trainNote">Loss starts at ln(vocab) ≈ random guessing. Watch it fall.</span>
+      </div>
+      <canvas id="loss" width="640" height="110" style="margin-top:10px"></canvas>
+      <div class="stats">
+        <div class="stat"><b id="stSteps">0</b><i>training steps</i></div>
+        <div class="stat"><b id="stLoss">—</b><i>loss (lower = better)</i></div>
+        <div class="stat"><b id="stParams">—</b><i>parameters</i></div>
+        <div class="stat"><b id="stSpeed">—</b><i>chars of context seen/sec</i></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Generation — let it write</h3>
+      <div class="row">
+        <input id="prompt" style="flex:1" placeholder="Seed text (it completes in the style it learned)…" value="shall i compare">
+        <button id="btnGen">✍️ Generate</button>
+        <span style="font-size:12px;color:var(--muted)">creativity</span>
+        <input type="range" id="temp" min="0.3" max="1.5" step="0.05" value="0.8" style="max-width:130px">
+        <b id="tempVal">0.80</b>
+      </div>
+      <div id="genOut" style="margin-top:10px">The model's writing will appear here.</div>
+      <h3 style="margin-top:14px">Attention — where it “looks” when predicting</h3>
+      <div class="attn" id="attnRow">Generate something to see which characters it focuses on (brighter = more attention).</div>
+    </div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h3>Training diary — the model evolving</h3>
+      <div id="diary">Training snapshots appear here every ~400 steps: from gibberish → spelling → words → style.</div>
+    </div>
+
+    <div class="card">
+      <h3>The road to “best in the world”</h3>
+      <table class="vs">
+        <tr><th>Model</th><th>Params</th><th>Training text</th></tr>
+        <tr class="hl"><td>BabyLM (this tab)</td><td>~41K</td><td>~1 KB, your browser, seconds</td></tr>
+        <tr><td>GPT-1 (2018)</td><td>117M</td><td>~5 GB</td></tr>
+        <tr><td>GPT-3 (2020)</td><td>175B</td><td>~570 GB</td></tr>
+        <tr><td>Frontier LLMs (2026)</td><td>~1T+ (est.)</td><td>~10–100 TB</td></tr>
+      </table>
+      <p class="hint">Same architecture, same training loop — the only difference is <b>scale</b>: parameters, data, and compute. That's why this tab can teach you what GPT is, and MiniAgent can show you what GPT does.</p>
+    </div>
+
+    <div class="card">
+      <h3>What to watch for</h3>
+      <p class="hint" style="margin:0">
+        1️⃣ Loss ~4 → uniform babble<br>
+        2️⃣ Loss ~2.5 → vowel patterns, common pairs<br>
+        3️⃣ Loss ~2 → real words appear<br>
+        4️⃣ Loss ~1.5 → grammar of the corpus<br>
+        5️⃣ Loss ~1 → near-memorization (Shakespeare corpus)<br><br>
+        Then push <b>creativity</b> up and watch it hallucinate confidently — exactly like big models.
+      </p>
+    </div>
+  </aside>
+</main>
+
+<script>
+(() => {
+  // ================= config (dims adjustable via model size) =================
+  let D = 48, CTX = 20, M = 96, DH = 24;
+  const H = 2;
+  const LAYERS = 2, BATCH = 4, LR = 3e-3;
+  const AUTO_SAMPLE_EVERY = 300;
+
+  const $ = id => document.getElementById(id);
+
+  // ================= corpora =================
+  const SONNET = `shall i compare thee to a summer's day?
+thou art more lovely and more temperate:
+rough winds do shake the darling buds of may,
+and summer's lease hath all too short a date;
+sometime too hot the eye of heaven shines,
+and often is his gold complexion dimm'd;
+and every fair from fair sometime declines,
+by chance or nature's changing course untrimm'd;
+but thy eternal summer shall not fade,
+nor lose possession of that fair thou ow'st;
+nor shall death brag thou wander'st in his shade,
+when in eternal lines to time thou grow'st:
+so long as men can breathe or eyes can see,
+so long lives this, and this gives life to thee.
+
+my mistress' eyes are nothing like the sun;
+coral is far more red than her lips' red;
+if snow be white, why then her breasts are dun;
+if hairs be wires, black wires grow on her head.
+i have seen roses damask'd, red and white,
+but no such roses see i in her cheeks;
+and in some perfumes is there more delight
+than in the breath that from my mistress reeks.
+i love to hear her speak, yet well i know
+that music hath a far more pleasing sound;
+i grant i never saw a goddess go;
+my mistress, when she walks, treads on the ground:
+and yet, by heaven, i think my love as rare
+as any she belied with false compare.`;
+
+  const FABLES = `one hot summer's day a fox was strolling through an orchard till he came to a bunch of grapes just ripening on a vine which had been trained over a lofty branch. "just the thing to quench my thirst," quoth he. drawing back a few paces, he took a run and a jump, and just missed the bunch. turning round again with a one, two, three, he jumped up, but with no greater success. again and again he tried after the tempting morsel, but at last had to give it up, and walked away with his nose in the air, saying: "i am sure they are sour."
+
+it is easy to despise what you cannot get.
+
+a crow, having stolen a bit of meat, perched in a tree and held it in her beak. a fox, seeing this, longed to possess the meat himself, and by a wily stratagem succeeded. "how handsome is the crow," he exclaimed, "in the beauty of her shape and in the fairness of her complexion! oh, if her voice were only equal to her beauty, she would deservedly be considered the queen of birds!" this he said deceitfully; but the crow, anxious to refute the reflection cast upon her voice, let go the meat, and called with a loud caw; the fox quickly picked it up, and said, "you have a voice, madam, i see: what you want is wits."
+
+do not trust flatterers.
+
+a hare one day ridiculed the short feet and slow pace of the tortoise, who replied, laughing: "though you be swift as the wind, i will beat you in a race." the hare, believing her assertion to be simply impossible, assented to the proposal; and they agreed that the fox should choose the course and fix the goal. on the day appointed for the race the two started together. the tortoise never for a moment stopped, but went on with a slow but steady pace straight to the end of the course. the hare, lying down by the wayside, fell fast asleep. at last waking up, and moving as fast as he could, he saw the tortoise had reached the goal, and was comfortably dozing after her fatigue.
+
+slow but steady wins the race.`;
+
+  // ================= model tensors =================
+  let vocab = [], charToIdx = {}, data = [];
+  let params = {}, grads = {}, adam = {}, tensors = [];
+  let step = 0, lossEma = null, lossHist = [], training = false;
+  let speedAcc = { t0: 0, chars: 0 };
+
+  function T(name, rows, cols, scale){
+    const n = rows * cols;
+    const w = new Float32Array(n);
+    for (let i = 0; i < n; i++) w[i] = scale ? gauss() * scale : 0;
+    params[name] = w; grads[name] = new Float32Array(n);
+    adam[name] = { m: new Float32Array(n), v: new Float32Array(n) };
+    tensors.push({ name, rows, cols });
+    return w;
+  }
+  function gauss(){
+    let u = 0, v = 0;
+    while (!u) u = Math.random();
+    while (!v) v = Math.random();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+
+  function buildModel(){
+    params = {}; grads = {}; adam = {}; tensors = [];
+    const V = vocab.length;
+    T('tok', V, D, 0.25); T('pos', CTX, D, 0.15);
+    for (let l = 0; l < LAYERS; l++){
+      T('Wq'+l, D, D, 0.09); T('bq'+l, 1, D, 0);
+      T('Wk'+l, D, D, 0.09); T('bk'+l, 1, D, 0);
+      T('Wv'+l, D, D, 0.09); T('bv'+l, 1, D, 0);
+      T('Wo'+l, D, D, 0.09); T('bo'+l, 1, D, 0);
+      T('W1'+l, D, M, 0.11); T('b1'+l, 1, M, 0);
+      T('W2'+l, D, M, 0.11); T('b2'+l, 1, D, 0);
+    }
+    T('Wout', V, D, 0.07); T('bout', 1, V, 0);
+    let n = 0;
+    for (const t of tensors) n += t.rows * t.cols;
+    $('stParams').textContent = n.toLocaleString();
+    allocScratch();
+  }
+  function setModelSize(sz){
+    if (sz === 'm'){ D = 64; CTX = 28; M = 128; } else { D = 48; CTX = 20; M = 96; }
+    DH = D / H;
+    allocScratch();
+  }
+
+  function adamStep(){
+    const b1 = 0.9, b2 = 0.999, eps = 1e-8;
+    for (const name in params){
+      const P = params[name], G = grads[name], A = adam[name];
+      let norm = 0;
+      for (let i = 0; i < G.length; i++) norm += G[i] * G[i];
+      norm = Math.sqrt(norm);
+      const clip = norm > 5 ? 5 / norm : 1;
+      for (let i = 0; i < P.length; i++){
+        const g = G[i] * clip;
+        A.m[i] = b1 * A.m[i] + (1 - b1) * g;
+        A.v[i] = b2 * A.v[i] + (1 - b2) * g * g;
+        P[i] -= LR * (A.m[i] / (1 - Math.pow(b1, step))) / (Math.sqrt(A.v[i] / (1 - Math.pow(b2, step))) + eps);
+        G[i] = 0;
+      }
+    }
+  }
+
+  // ================= forward + backward (hand-rolled transformer) =================
+  // cached activations for one batch element
+  const act = {
+    x0: [], q: [], k: [], v: [], att: [], attOut: [], proj: [],
+    y1: [], m: [], a: [], y2: [], logits: [], p: []
+  };
+  for (let l = 0; l < LAYERS; l++){
+    act.q.push([]); act.k.push([]); act.v.push([]); act.att.push([]);
+    act.attOut.push([]); act.proj.push([]); act.y1.push([]);
+    act.m.push([]); act.a.push([]); act.y2.push([]);
+  }
+
+  function zero(a){ a.fill(0); return a; }
+  let tmpV, tmpM, tmpV2, tmpH, tmpH2;
+  function allocScratch(){
+    const big = Math.max(D, M, vocab.length + 1, 64);
+    tmpV = new Float32Array(big); tmpV2 = new Float32Array(big);
+    tmpM = new Float32Array(Math.max(M, 128));
+    tmpH = new Float32Array(DH); tmpH2 = new Float32Array(DH);
+  }
+
+  function matvec(W, x, out, rows, cols, rowMajorRows){ // W[rows x cols] row-major; x cols; out rows
+    for (let r = 0; r < rows; r++){
+      let s = 0; const off = r * cols;
+      for (let c = 0; c < cols; c++) if (x[c]) s += W[off + c] * x[c];
+      out[r] = s;
+    }
+  }
+  function matvecT(W, x, out, rows, cols){ // W^T · x : W rows x cols, x rows → out cols
+    for (let c = 0; c < cols; c++){
+      let s = 0;
+      for (let r = 0; r < rows; r++) if (x[r]) s += W[r * cols + c] * x[r];
+      out[c] = s;
+    }
+  }
+
+  function forwardSample(ids){
+    const V = vocab.length;
+    for (let t = 0; t < CTX; t++){
+      const x = new Float32Array(D);
+      for (let d = 0; d < D; d++) x[d] = params.tok[ids[t] * D + d] + params.pos[t * D + d];
+      act.x0[t] = x;
+    }
+    let cur = act.x0;
+    for (let l = 0; l < LAYERS; l++){
+      // qkv projections
+      for (let t = 0; t < CTX; t++){
+        const x = cur[t];
+        const q = new Float32Array(D), k = new Float32Array(D), v = new Float32Array(D);
+        matvec(params['Wq'+l], x, tmpV2, D, D); for (let d = 0; d < D; d++) q[d] = tmpV2[d] + params['bq'+l][d];
+        matvec(params['Wk'+l], x, tmpV2, D, D); for (let d = 0; d < D; d++) k[d] = tmpV2[d] + params['bk'+l][d];
+        matvec(params['Wv'+l], x, tmpV2, D, D); for (let d = 0; d < D; d++) v[d] = tmpV2[d] + params['bv'+l][d];
+        act.q[l][t] = q; act.k[l][t] = k; act.v[l][t] = v;
+      }
+      // causal multi-head attention (per-head softmax, as in GPT)
+      const scale = 1 / Math.sqrt(DH);
+      for (let t = 0; t < CTX; t++){
+        const Aall = [];
+        const out = new Float32Array(D);
+        for (let h = 0; h < H; h++){
+          const qo = h * DH;
+          const scores = [];
+          let max = -Infinity;
+          for (let s = 0; s <= t; s++){
+            let dot = 0;
+            for (let d = 0; d < DH; d++) dot += act.q[l][t][qo + d] * act.k[l][s][qo + d];
+            dot *= scale;
+            scores.push(dot);
+            if (dot > max) max = dot;
+          }
+          let Z = 0;
+          for (let s = 0; s < scores.length; s++){ scores[s] = Math.exp(scores[s] - max); Z += scores[s]; }
+          for (let s = 0; s < scores.length; s++) scores[s] /= Z;
+          Aall.push(scores);
+          for (let s = 0; s <= t; s++){
+            const a = scores[s], vs = act.v[l][s];
+            for (let d = 0; d < DH; d++) out[qo + d] += a * vs[qo + d];
+          }
+        }
+        act.att[l][t] = Aall;
+        act.attOut[l][t] = out;
+        const proj = new Float32Array(D);
+        matvec(params['Wo'+l], out, tmpV2, D, D);
+        for (let d = 0; d < D; d++) proj[d] = tmpV2[d] + params['bo'+l][d];
+        act.proj[l][t] = proj;
+      }
+      // residual + MLP
+      for (let t = 0; t < CTX; t++){
+        const y1 = new Float32Array(D), m = new Float32Array(M), a = new Float32Array(M), y2 = new Float32Array(D);
+        for (let d = 0; d < D; d++) y1[d] = cur[t][d] + act.proj[l][t][d];
+        matvec(params['W1'+l], y1, tmpM, M, D);
+        for (let i = 0; i < M; i++){ m[i] = tmpM[i] + params['b1'+l][i]; a[i] = m[i] > 0 ? m[i] : 0; }
+        matvec(params['W2'+l], a, tmpV2, D, M);
+        for (let d = 0; d < D; d++) y2[d] = y1[d] + tmpV2[d] + params['b2'+l][d];
+        act.y1[l][t] = y1; act.m[l][t] = m; act.a[l][t] = a; act.y2[l][t] = y2;
+      }
+      cur = act.y2[l];
+    }
+    // output head: predict ids[t+1] from cur[t]
+    let loss = 0;
+    for (let t = 0; t < CTX; t++){
+      const logits = new Float32Array(V), p = new Float32Array(V);
+      matvec(params.Wout, cur[t], tmpV, V, D);
+      let max = -Infinity;
+      for (let i = 0; i < V; i++){ logits[i] = tmpV[i] + params.bout[i]; if (logits[i] > max) max = logits[i]; }
+      let Z = 0;
+      for (let i = 0; i < V; i++){ p[i] = Math.exp(logits[i] - max); Z += p[i]; }
+      for (let i = 0; i < V; i++) p[i] /= Z;
+      act.logits[t] = logits; act.p[t] = p;
+      const target = ids[t + 1];
+      loss += -Math.log(Math.max(1e-9, p[target]));
+    }
+    return loss / CTX;
+  }
+
+  function backwardSample(ids){
+    const V = vocab.length;
+    const dCur = new Float32Array(CTX * D);          // gradient into final block output per t
+    // output head
+    for (let t = 0; t < CTX; t++){
+      const p = act.p[t], target = ids[t + 1];
+      const dl = new Float32Array(V);
+      for (let i = 0; i < V; i++) dl[i] = p[i] - (i === target ? 1 : 0);
+      const y3t = act.y2[LAYERS - 1][t];
+      const off = t * D;
+      matvecT(params.Wout, dl, tmpV, V, D);
+      for (let d = 0; d < D; d++) dCur[off + d] += tmpV[d];
+      const gW = grads.Wout, gB = grads.bout;
+      for (let i = 0; i < V; i++){
+        if (!dl[i]) continue;
+        gB[i] += dl[i];
+        for (let d = 0; d < D; d++) if (y3t[d]) gW[i * D + d] += dl[i] * y3t[d];
+      }
+    }
+    // blocks in reverse
+    for (let l = LAYERS - 1; l >= 0; l--){
+      const inputActs = l === 0 ? act.x0 : act.y2[l - 1];
+      const dY2 = new Float32Array(CTX * D), dY1 = new Float32Array(CTX * D), dX = new Float32Array(CTX * D);
+      for (let t = 0; t < CTX; t++){
+        const off = t * D;
+        // from above
+        for (let d = 0; d < D; d++) dY2[off + d] += dCur[off + d];
+        // MLP backward: y2 = y1 + (W2·relu(W1·y1+b1)+b2)
+        const do2 = new Float32Array(D);
+        for (let d = 0; d < D; d++) do2[d] = dY2[off + d];
+        const gW2 = grads['W2'+l], a = act.a[l][t];
+        matvecT(params['W2'+l], do2, tmpM, D, M);
+        const da = new Float32Array(M);
+        for (let i = 0; i < M; i++) da[i] = act.m[l][t][i] > 0 ? tmpM[i] : 0;
+        const gW1 = grads['W1'+l];
+        matvecT(params['W1'+l], da, tmpV, M, D);
+        for (let d = 0; d < D; d++){
+          dY1[off + d] += tmpV[d] + do2[d];       // via MLP input + residual skip
+          if (do2[d]){
+            grads['b2'+l][d] += do2[d];
+            const base = d * M;
+            for (let i = 0; i < M; i++) if (a[i]) gW2[base + i] += do2[d] * a[i];
+          }
+        }
+        for (let i = 0; i < M; i++){
+          if (!da[i]) continue;
+          grads['b1'+l][i] += da[i];
+          for (let d = 0; d < D; d++) if (act.y1[l][t][d]) gW1[i * D + d] += da[i] * act.y1[l][t][d];
+        }
+      }
+      // attention + projection backward: y1 = x + Wo·attnOut(x)
+      const scale = 1 / Math.sqrt(DH);
+      for (let t = 0; t < CTX; t++){
+        const off = t * D;        const dProj = new Float32Array(D);
+        for (let d = 0; d < D; d++) dProj[d] = dY1[off + d];
+        const gWo = grads['Wo'+l], ao = act.attOut[l][t];
+        matvecT(params['Wo'+l], dProj, tmpV, D, D);
+
+        const dAttOut = new Float32Array(D);
+        for (let d = 0; d < D; d++){
+          dAttOut[d] = tmpV[d];
+          dX[t * D + d] += dProj[d];   // identity residual: y1 = x + attn(x)
+        }
+        for (let i = 0; i < D; i++){
+          if (!dProj[i]) continue;
+          grads['bo'+l][i] += dProj[i];
+          for (let d = 0; d < D; d++) if (ao[d]) gWo[i * D + d] += dProj[i] * ao[d];
+        }
+        // split dAttOut per head, backprop per-head softmax attention
+        const dQ = new Float32Array(D), dK = new Float32Array(CTX * D), dV = new Float32Array(CTX * D);
+        for (let h = 0; h < H; h++){
+          const qo = h * DH, A = act.att[l][t][h];
+          for (let s = 0; s <= t; s++)
+            for (let d = 0; d < DH; d++) if (dAttOut[qo + d]) dV[s * D + qo + d] += A[s] * dAttOut[qo + d];
+        }
+        for (let h = 0; h < H; h++){
+          const qo = h * DH, A = act.att[l][t][h];
+          for (let s = 0; s <= t; s++){
+            let dA = 0;
+            for (let d = 0; d < DH; d++) dA += dAttOut[qo + d] * act.v[l][s][qo + d];
+            let dotSum = 0;
+            for (let s2 = 0; s2 <= t; s2++){
+              let dA2 = 0;
+              for (let d = 0; d < DH; d++) dA2 += dAttOut[qo + d] * act.v[l][s2][qo + d];
+              dotSum += dA2 * A[s2];
+            }
+            const dSc = A[s] * (dA - dotSum) * scale;
+            for (let d = 0; d < DH; d++){
+              dQ[qo + d] += dSc * act.k[l][s][qo + d];
+              dK[s * D + qo + d] += dSc * act.q[l][t][qo + d];
+            }
+          }
+        }
+        const gWq = grads['Wq'+l], gWk = grads['Wk'+l], gWv = grads['Wv'+l];
+        const x = inputActs[t];
+        matvecT(params['Wq'+l], dQ, tmpV2, D, D);
+        for (let d = 0; d < D; d++) dX[t * D + d] += tmpV2[d];
+        for (let d = 0; d < D; d++){
+          if (dQ[d]){ grads['bq'+l][d] += dQ[d]; for (let c = 0; c < D; c++) if (x[c]) gWq[d * D + c] += dQ[d] * x[c]; }
+        }
+        // k,v gradients over all s<=t (dK,dV rows only for those)
+        for (let s = 0; s < CTX; s++){
+          const koff = s * D;
+          let anyK = false, anyV = false;
+          const dkv = new Float32Array(D), dvv = new Float32Array(D);
+          for (let d = 0; d < D; d++){ if (dK[koff + d]){ dkv[d] = dK[koff + d]; anyK = true; } if (dV[koff + d]){ dvv[d] = dV[koff + d]; anyV = true; } }
+          if (anyK){
+            matvecT(params['Wk'+l], dkv, tmpV2, D, D);
+            for (let d = 0; d < D; d++) dX[s * D + d] += tmpV2[d];
+            for (let d = 0; d < D; d++){
+              if (dkv[d]){ grads['bk'+l][d] += dkv[d]; for (let c = 0; c < D; c++) if (inputActs[s][c]) gWk[d * D + c] += dkv[d] * inputActs[s][c]; }
+            }
+          }
+          if (anyV){
+            matvecT(params['Wv'+l], dvv, tmpV2, D, D);
+            for (let d = 0; d < D; d++) dX[s * D + d] += tmpV2[d];
+            for (let d = 0; d < D; d++){
+              if (dvv[d]){ grads['bv'+l][d] += dvv[d]; for (let c = 0; c < D; c++) if (inputActs[s][c]) gWv[d * D + c] += dvv[d] * inputActs[s][c]; }
+            }
+          }
+        }
+      }
+      // route gradient to lower block or embeddings
+      if (l === 0){
+        for (let t = 0; t < CTX; t++){
+          const id = ids[t];
+          for (let d = 0; d < D; d++){
+            grads.tok[id * D + d] += dX[t * D + d];
+            grads.pos[t * D + d] += dX[t * D + d];
+          }
+        }
+      } else {
+        for (let i = 0; i < CTX * D; i++) dCur[i] = dX[i];
+      }
+    }
+  }
+
+  // ================= training loop =================
+  function sampleBatch(){
+    const ids = [];
+    for (let b = 0; b < BATCH; b++){
+      const start = (Math.random() * (data.length - CTX - 1)) | 0;
+      const seq = [];
+      for (let t = 0; t <= CTX; t++) seq.push(data[start + t]);
+      ids.push(seq);
+    }
+    return ids;
+  }
+  function trainChunk(){
+    const t0 = performance.now();
+    while (performance.now() - t0 < 11 && training){
+      const batch = sampleBatch();
+      let loss = 0;
+      for (const seq of batch){ loss += forwardSample(seq); backwardSample(seq); }
+      loss /= BATCH;
+      lossEma = lossEma === null ? loss : 0.9 * lossEma + 0.1 * loss;
+      lossHist.push(lossEma);
+      if (lossHist.length > 600) lossHist.shift();
+      speedAcc.chars += BATCH * CTX;
+      step++;
+      adamStep();
+      if (step % AUTO_SAMPLE_EVERY === 0) diarySample();
+    }
+    if (speedAcc.chars && performance.now() - speedAcc.t0 > 500){
+      const rate = speedAcc.chars / ((performance.now() - speedAcc.t0) / 1000);
+      $('stSpeed').textContent = Math.round(rate).toLocaleString();
+      speedAcc = { t0: performance.now(), chars: 0 };
+    }
+    drawLoss();
+    $('stSteps').textContent = step.toLocaleString();
+    $('stLoss').textContent = lossEma === null ? '—' : lossEma.toFixed(3);
+    if (training) requestAnimationFrame(trainChunk);
+  }
+
+  function drawLoss(){
+    const c = $('loss'), g = c.getContext('2d');
+    g.clearRect(0, 0, c.width, c.height);
+    const maxLoss = Math.max(Math.log(vocab.length), 0.5);
+    g.strokeStyle = '#1e2633';
+    for (const f of [0, 0.5, 1]){
+      const y = 10 + (1 - f) * (c.height - 20);
+      g.beginPath(); g.moveTo(0, y); g.lineTo(c.width, y); g.stroke();
+    }
+    if (lossHist.length < 2) return;
+    g.strokeStyle = '#7ee787'; g.lineWidth = 2; g.beginPath();
+    for (let i = 0; i < lossHist.length; i++){
+      const x = i / (lossHist.length - 1) * c.width;
+      const y = 10 + (1 - Math.min(1, lossHist[i] / maxLoss)) * (c.height - 20);
+      i ? g.lineTo(x, y) : g.moveTo(x, y);
+    }
+    g.stroke(); g.lineWidth = 1;
+  }
+
+  // ================= generation =================
+  function predictNext(ids, temp){
+    // one forward pass; the extra dummy target keeps indexing valid (loss unused here)
+    const seq = ids.slice(-CTX);
+    forwardSample(seq.concat([seq[seq.length - 1]]));
+    const p = act.p[CTX - 1];
+    const out = new Float32Array(p.length);
+    let max = -Infinity;
+    for (let i = 0; i < p.length; i++) out[i] = Math.log(Math.max(1e-9, p[i]));
+    for (let i = 0; i < p.length; i++) if (out[i] > max) max = out[i];
+    let Z = 0;
+    for (let i = 0; i < p.length; i++){ out[i] = Math.exp((out[i] - max) / temp); Z += out[i]; }
+    let r = Math.random() * Z;
+    for (let i = 0; i < p.length; i++){ r -= out[i]; if (r <= 0) return i; }
+    return p.length - 1;
+  }
+  function lastAttention(){
+    const block = act.att[LAYERS - 1][CTX - 1];
+    return block ? block[0] : null;   // head 0
+  }
+  async function generate(){
+    if (!vocab.length) return;
+    const temp = parseFloat($('temp').value);
+    let text = $('prompt').value.toLowerCase().replace(/[^a-z'\n ]/g, '').slice(-CTX);
+    if (!text) text = data.slice(0, CTX).map(c => vocab[c]).join('');
+    let ids = [...text].map(c => charToIdx[c] ?? 0);
+    if (ids.length < CTX) ids = new Array(CTX - ids.length).fill(charToIdx[' '] ?? 0).concat(ids);
+    let out = '';
+    for (let i = 0; i < 220; i++){
+      const next = predictNext(ids, temp);
+      out += vocab[next];
+      ids = ids.slice(1).concat([next]);
+      $('genOut').textContent = text.slice(-40) + ' →\n' + out + '▋';
+      if (i % 3 === 0) await sleep(12);
+    }
+    $('genOut').textContent = out;
+    // attention viz: fresh synchronous forward so concurrent training can't clobber it
+    predictNext(ids, temp);
+    const A = lastAttention();
+    if (A){
+      const chars = ids.map(i => vocab[i]);   // full padded context, matches attention length
+      const maxA = Math.max(...A);
+      $('attnRow').innerHTML = 'context → ' + chars.map((c, i) =>
+        `<span style="background:rgba(77,163,255,${(0.05 + 0.75 * (A[i] / maxA)).toFixed(2)})">${c === ' ' ? '␣' : esc(c)}</span>`
+      ).join('');
+    }
+  }
+  const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  function diarySample(){
+    const temp = 0.8;
+    let ids = data.slice(0, CTX);
+    let out = '';
+    for (let i = 0; i < 150; i++){
+      const next = predictNext(ids, temp);
+      out += vocab[next];
+      ids = ids.slice(1).concat([next]);
+    }
+    const d = $('diary');
+    d.innerHTML = `<div class="step">— step ${step} · loss ${lossEma.toFixed(2)} —</div>${esc(out)}\n\n` + d.innerHTML;
+  }
+
+  // ================= real data sources =================
+  let currentRaw = '';
+  async function fetchShakespeare(){
+    const url = 'https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinyshakespeare/input.txt';
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('download failed (' + r.status + ')');
+    return await r.text();
+  }
+  async function fetchWikipedia(topics){
+    const list = topics.split(',').map(s => s.trim()).filter(Boolean).slice(0, 15);
+    if (!list.length) throw new Error('no topics given');
+    const results = await Promise.allSettled(list.map(async t => {
+      const u = 'https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&prop=extracts&explaintext=1&redirects=1&titles=' + encodeURIComponent(t);
+      const r = await fetch(u);
+      const j = await r.json();
+      const pages = j.query?.pages || {};
+      const page = Object.values(pages)[0];
+      if (page?.extract) return page.extract;
+      throw new Error('no article');
+    }));
+    const ok = results.filter(x => x.status === 'fulfilled').map(x => x.value);
+    if (!ok.length) throw new Error('all articles failed (offline?)');
+    return ok.join('\n\n');
+  }
+
+  // ================= corpus pipeline =================
+  function buildFromText(raw, label){
+    let text = raw.toLowerCase().replace(/[^a-z' \n]/g, ' ').replace(/\n+/g, '\n').replace(/ +/g, ' ').trim();
+    if (text.length < 300){ $('trainNote').textContent = 'Need at least 300 characters of text.'; return false; }
+    vocab = [...new Set(text)].sort();
+    charToIdx = {}; vocab.forEach((c, i) => charToIdx[c] = i);
+    data = [...text].map(c => charToIdx[c]);
+    currentRaw = raw;
+    buildModel();
+    step = 0; lossEma = null; lossHist = [];
+    $('diary').textContent = 'Training snapshots appear here every ~300 steps.';
+    $('genOut').textContent = 'The model\'s writing will appear here.';
+    $('stSteps').textContent = '0'; $('stLoss').textContent = '—'; $('stSpeed').textContent = '—';
+    $('trainNote').textContent = `✅ ${label}: ${text.length.toLocaleString()} real chars · vocab ${vocab.length} · context ${CTX}. Press ▶ Train.`;
+    drawLoss();
+    return true;
+  }
+  async function loadSelected(){
+    const kind = $('corpus').value;
+    training = false; $('btnTrain').textContent = '▶ Train the model';
+    try {
+      if (kind === 'shakespeare'){
+        $('trainNote').textContent = '⬇ downloading Tiny Shakespeare (1.1 MB of real 17th-century English)…';
+        const raw = await fetchShakespeare();
+        buildFromText(raw, 'Tiny Shakespeare (real, full)');
+      } else if (kind === 'wikipedia'){
+        $('wikiTopics').style.display = 'block';
+        $('trainNote').textContent = '⬇ fetching live Wikipedia articles…';
+        const raw = await fetchWikipedia($('wikiTopics').value);
+        buildFromText(raw, 'Wikipedia (real, live)');
+      } else if (kind === 'sonnet' || kind === 'fables'){
+        buildFromText(kind === 'sonnet' ? SONNET : FABLES, 'offline sample');
+      } else {
+        $('corpusText').style.display = 'block';
+        buildFromText($('corpusText').value, 'your text');
+      }
+    } catch (e){
+      $('trainNote').textContent = '⚠️ ' + (e.message || e) + ' — falling back to offline sample.';
+      buildFromText(kind === 'fables' ? FABLES : SONNET, 'offline sample (fallback)');
+    }
+  }
+  $('btnApply').onclick = loadSelected;
+  $('corpus').onchange = () => {
+    $('corpusText').style.display = $('corpus').value === 'custom' ? 'block' : 'none';
+    $('wikiTopics').style.display = $('corpus').value === 'wikipedia' ? 'block' : 'none';
+  };
+  $('modelSize').onchange = () => {
+    setModelSize($('modelSize').value);
+    if (currentRaw) buildFromText(currentRaw, 'rebuilt at new size');
+  };
+  $('btnTrain').onclick = () => {
+    if (!vocab.length){ loadSelected(); return; }
+    training = !training;
+    $('btnTrain').textContent = training ? '⏸ Pause training' : '▶ Resume training';
+    if (training){ speedAcc = { t0: performance.now(), chars: 0 }; trainChunk(); }
+  };
+  $('btnReset').onclick = () => {
+    if (vocab.length){ buildModel(); step = 0; lossEma = null; lossHist = []; drawLoss();
+      $('stSteps').textContent = '0'; $('stLoss').textContent = '—';
+      $('diary').textContent = 'Fresh random brain. Press ▶ Train.'; }
+  };
+  $('btnGen').onclick = () => {
+    if (!vocab.length){ loadSelected(); return; }
+    generate();
+  };
+  $('temp').oninput = () => $('tempVal').textContent = parseFloat($('temp').value).toFixed(2);
+
+  // ================= boot =================
+  loadSelected();   // boots by downloading real Tiny Shakespeare
+})();
+</script>
+</body>
+</html>
